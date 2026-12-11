@@ -19,10 +19,11 @@ A minimal REST client for localhost, as a Chrome extension side panel.
 - Body as key-value **Fields** (sent as JSON), **Form** (`application/x-www-form-urlencoded`), or **Raw** text
 - **Variables**: write `{{token}}` or `{{port}}` in the path, headers or body, and fill one from a response with a click
 - **Streaming**: the response is shown as it arrives, so SSE and other long-lived responses work
+- **Find in body**: search the whole response, including the parts not on screen, with a match count and previous / next
 - **Copy as cURL** and **Paste cURL**: paste a `curl` command from docs or an AI and it becomes the request
 - **Auth** helper for Bearer and Basic, and an opt-in **Send cookies** switch
 - History with responses, saved requests with groups, export / import as a JSON file
-- Keyboard: `Ctrl+Enter` / `⌘↵` sends from anywhere in the panel
+- Keyboard: `Ctrl+Enter` / `⌘↵` sends from anywhere in the panel, `Ctrl+F` / `⌘F` finds in the response body
 
 ## Privacy
 
@@ -78,6 +79,7 @@ Everything for the Chrome Web Store lives in `store/`: `npm run pack` builds and
 - **Responses are read up to 1 MB.** Anything past that is dropped and marked `truncated`,
   to keep a huge response from freezing the panel. The size shown is always the real one
 - **Very large bodies are shown in part at first.** The first 100,000 characters are rendered, and *Show all* renders the rest. The tree view shows 200 children per level and offers *Show more*. Copy and Download always use the whole body
+- **Find in body** searches everything that was received, not only what is rendered. In the Raw view it counts occurrences and moves the shown part to where the match is. In the Tree view it counts keys and values that contain the text, opens the branches on the way, and array indexes are not searched. Case is ignored. Counting stops at 1,000 matches and shows `1,000+`. A truncated body is searched as far as it was kept
 - **Download** saves the body exactly as received, named after the path and the Content-Type. It is not offered for truncated bodies
 - **History and saved requests hold 30 entries each.** Older ones are dropped automatically
 - **History keeps the response too**, so clicking an entry brings back what you got.

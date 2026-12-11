@@ -700,6 +700,8 @@ textarea.body:focus {
 
 .jleaf {
   padding-left: 18px;
+  /* 変数に入れるボタンを行の右上に重ねるための基準。 */
+  position: relative;
 }
 
 .jbracket {
@@ -707,11 +709,17 @@ textarea.body:focus {
 }
 
 /* 葉の値を変数に入れるボタン。普段は隠しておき、行に触れたときとキーボードで来たときだけ出す。
-   display や visibility で消すとキーボードで辿り着けなくなるので、透明にするだけにしてある。 */
+   display や visibility で消すとキーボードで辿り着けなくなるので、透明にするだけにしてある。
+   値の後ろに並べず行の右上に重ねるのは、長い値のときにボタンだけが次の行へ送られ、
+   透明なまま 1 行ぶんの空きを作ってしまうため。 */
 .jpick {
+  position: absolute;
+  top: 1px;
+  right: 0;
   opacity: 0;
-  margin-left: 6px;
   padding: 0 5px;
+  border: 1px solid var(--border);
+  background: var(--panel);
   font: inherit;
   font-size: 10px;
 }
@@ -971,4 +979,76 @@ textarea.body:focus {
 .sentbody {
   max-height: 30vh;
   flex: none;
+}
+
+/* ==== v1.1: find in body ==== */
+
+/* Tree / Raw の切り替えと検索欄を 1 行に並べる。 */
+.bodybar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bodybar .subtabs {
+  align-self: center;
+  flex: none;
+}
+
+.find {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.findinput {
+  flex: 1;
+  min-width: 50px;
+  border: 1px solid var(--border);
+  background: var(--input);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  outline: none;
+}
+
+.findinput:focus {
+  border-color: var(--muted);
+}
+
+.findcount {
+  flex: none;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+.findcount.none {
+  color: var(--err);
+}
+
+.findstep {
+  flex: none;
+}
+
+.findstep:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 一致の印。選ばれていない印は文字の色を変えず、ツリーの型ごとの色分けを残す。
+   選ばれている印だけ、濃い地に暗い文字で目立たせる。色は明暗どちらのテーマでも同じ。 */
+.hit {
+  background: rgba(255, 196, 0, 0.35);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.hit.current {
+  background: #ffab2e;
+  color: #1b1d22;
 }

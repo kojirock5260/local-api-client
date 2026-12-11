@@ -5,6 +5,7 @@
 ### Added
 
 - **Params tab.** The query in the path is shown as key-value rows, next to Headers and Body. Rows and the path stay in sync both ways. Unchecking a row takes it out of the request and keeps it for later. Values are shown as written: nothing is decoded or re-encoded, and editing one row leaves the others untouched.
+- **Find in body.** A search box above the response body, with a match count and previous / next. It searches the whole body, not only what is on screen: it reaches text beyond the first 100,000 characters, opens collapsed branches of the tree, and jumps past the 200-children limit. `Ctrl+F` / `⌘F` inside the panel focuses it.
 - **Variables.** Write `{{name}}` in the path, headers or body. Values live in a *Variables* list opened from the title bar and are filled in just before sending and in *Copy as cURL*. In the response tree, **→ var** next to a value saves it as a variable, so a token from a login response is one click away. Saved requests, history and export files keep the placeholder, not the value.
 
 ### Changed

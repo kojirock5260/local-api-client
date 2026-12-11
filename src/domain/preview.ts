@@ -25,3 +25,47 @@ export function previewText(
   if (text.length <= limit) return { shown: text, hidden: 0 };
   return { shown: text.slice(0, limit), hidden: text.length - limit };
 }
+
+/**
+ * 画面に出す本文の範囲を決める。検索で見つかった場所が先頭の範囲の外にあるときに、
+ * そこを含む範囲へ切り替えるために使う。
+ *
+ * 範囲は「見つかった場所を中心に」ではなく、上限ごとの区切り（ページ）で決める。
+ * 中心にすると、次の一致へ進むたびに範囲が少しずつずれて、そのたびに上限いっぱいの
+ * 文字を描き直すことになる。区切りで決めれば、同じ区切りの中を移動している間は
+ * 描き直しが起きない。
+ *
+ * 最後の区切りは末尾に寄せる。端数だけの短い範囲を出さないため。
+ *
+ * @param length 本文の長さ
+ * @param focus 必ず範囲に入れたい場所。無ければ先頭から出す
+ * @param limit 出す文字数の上限。省略時は {@link PREVIEW_LIMIT}
+ * @returns 出す範囲。`from` は含み、`to` は含まない
+ */
+export function previewRange(
+  length: number,
+  focus: { start: number; end: number } | null,
+  limit: number = PREVIEW_LIMIT,
+): { from: number; to: number } {
+  if (length <= limit) return { from: 0, to: length };
+  if (focus === null) return { from: 0, to: limit };
+  const from = Math.min(Math.floor(focus.start / limit) * limit, length - limit);
+  // 区切りをまたぐ一致は、終わりまで入るように後ろを延ばす。
+  return { from, to: Math.min(length, Math.max(from + limit, focus.end)) };
+}
+
+/**
+ * ツリーで、指定した子が入る表示範囲を決める。検索で見つかった子が
+ * いま出している範囲の外にあるときに、そこへ飛ぶために使う。
+ *
+ * @param index 見せたい子の位置
+ * @param size 一度に出す数。省略時は {@link TREE_CHILDREN_LIMIT}
+ * @returns 出す範囲。`from` は含み、`to` は含まない
+ */
+export function childRange(
+  index: number,
+  size: number = TREE_CHILDREN_LIMIT,
+): { from: number; to: number } {
+  const from = Math.floor(Math.max(0, index) / size) * size;
+  return { from, to: from + size };
+}

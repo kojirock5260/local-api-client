@@ -18,7 +18,7 @@
  *   ANY    /echo             メソッド・ヘッダー・本文をそのまま返す
  *   GET    /events           SSE。0.4 秒ごとに 10 件
  *   GET    /slow             3 秒待ってから返す
- *   GET    /big              約 2MB の JSON。truncated 表示の確認用
+ *   GET    /big              約 2MB の JSON。truncated 表示の確認用。?n=5000 で件数を減らせる（切られない大きさのツリーと検索の確認用）
  *   GET    /stall            最初の 1 行だけ送って止まる。Cancel と無通信タイムアウトの確認用
  *   GET    /error            500 と application/problem+json
  *
@@ -128,7 +128,12 @@ const ENDPOINTS = [
     "curl -N http://localhost:PORT/events",
   ],
   ["GET", "/slow", "Answers after 3 seconds", "curl http://localhost:PORT/slow"],
-  ["GET", "/big", "About 2 MB of JSON", "curl -s http://localhost:PORT/big | wc -c"],
+  [
+    "GET",
+    "/big",
+    "About 2 MB of JSON. ?n=5000 for fewer items",
+    "curl -s http://localhost:PORT/big | wc -c",
+  ],
   [
     "GET",
     "/stall",
@@ -418,8 +423,11 @@ export function start({ port = DEFAULT_PORT, quiet = false } = {}) {
       }
 
       if (path === "/big" && method === "GET") {
+        // 件数は ?n= で変えられる。既定の 60000 件は 1MB を超えて切られるので、
+        // ツリーで見たいときは少なくする。
+        const n = Number(url.searchParams.get("n"));
         const items = Array.from(
-          { length: 60000 },
+          { length: Number.isInteger(n) && n > 0 && n <= 60000 ? n : 60000 },
           (_, i) => `{"i":${i},"pad":"xxxxxxxxxxxxxxxxxxxx"}`,
         );
         res.writeHead(200, { "Content-Type": "application/json" });

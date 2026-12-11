@@ -16,11 +16,13 @@ import {
   ORIGINS,
 } from "../domain/request";
 import type { ResponseData } from "../domain/response";
+import { findInJson, findInText, stepMatch } from "../domain/search";
 import { leafText, resolveDraft } from "../domain/variables";
 import AuthDialog from "./AuthDialog";
 import BodyText from "./BodyText";
 import CurlDialog from "./CurlDialog";
 import { downloadBlob } from "./download";
+import FindBar from "./FindBar";
 import { formatSize, statusClass } from "./format";
 import JsonTree from "./JsonTree";
 import SaveDialog from "./SaveDialog";
@@ -102,6 +104,30 @@ export default function RequestView({
   // 「一部だけ表示」の状態に戻す。
   const [sendCount, setSendCount] = useState(0);
 
+  // 本文の検索。検索語は送信をまたいで残す。同じものを探しながら送り直すことが多いため。
+  // hit は選ばれている一致の番号、findSeq は検索が動くたびに増やす値で、
+  // 同じ一致のままでも畳まれた枝を開き直したり、見える位置へ戻したりする合図に使う。
+  const [query, setQuery] = useState("");
+  const [hit, setHit] = useState(0);
+  const [findSeq, setFindSeq] = useState(0);
+  const findRef = useRef<HTMLInputElement>(null);
+
+  // 探す対象は、いま見えている表示に合わせる。ツリーならキーと値、それ以外は本文の文字列。
+  // 本文は画面に出している部分だけでなく、受け取った全体から探す。
+  const inTree = res !== null && res.json !== undefined && resMode === "tree";
+  const textMatches = useMemo(
+    () => (res !== null && !inTree ? findInText(res.bodyText, query) : null),
+    [res, inTree, query],
+  );
+  const treeMatches = useMemo(
+    () => (res !== null && inTree ? findInJson(res.json, query) : null),
+    [res, inTree, query],
+  );
+  const findCount = inTree ? (treeMatches?.matches.length ?? 0) : (textMatches?.starts.length ?? 0);
+  const findCapped = inTree ? (treeMatches?.capped ?? false) : (textMatches?.capped ?? false);
+  // 一致が減って番号が外れたときは、最後の一致に寄せる。
+  const findAt = findCount === 0 ? 0 : Math.min(hit, findCount - 1);
+
   // 途中経過の間引き用。チャンクごとに描画すると細かい応答で固まるので、
   // 最新の値だけ ref に控えておき、100ms に 1 回まとめて state に流す。
   const latestRef = useRef<Progress | null>(null);
@@ -133,6 +159,43 @@ export default function RequestView({
   // 切れている本文は保存しない。途中までのファイルを完全なものと取り違えるため。
   const canDownload =
     res !== null && !res.truncated && (res.bodyText !== "" || (res.bytes?.size ?? 0) > 0);
+
+  /** 検索を最初の一致からやり直す。検索語・表示の切り替え・新しいレスポンスのたびに呼ぶ。 */
+  function restartFind() {
+    setHit(0);
+    setFindSeq((n) => n + 1);
+  }
+
+  /**
+   * 検索語を変える。
+   *
+   * @param next 新しい検索語。空文字なら検索をやめる
+   */
+  function changeQuery(next: string) {
+    setQuery(next);
+    restartFind();
+  }
+
+  /**
+   * 次の一致、または前の一致へ移る。端まで行ったら反対側へ回る。
+   *
+   * @param delta 次へは 1、前へは -1
+   */
+  function stepFind(delta: 1 | -1) {
+    setHit(stepMatch(findAt, findCount, delta));
+    setFindSeq((n) => n + 1);
+  }
+
+  /**
+   * 本文の表示（ツリーか生の文字列か）を切り替える。
+   * 探す対象が変わるので、検索は最初の一致からやり直す。
+   *
+   * @param mode 切り替え先
+   */
+  function changeResMode(mode: "tree" | "raw") {
+    setResMode(mode);
+    restartFind();
+  }
 
   /** Raw ボディを整形する。読めない JSON なら何もしない（ボタンも無効にしてある）。 */
   function formatRaw() {
@@ -273,6 +336,8 @@ export default function RequestView({
       setRes(outcome.data);
       // 前回 Response や Request のタブを見ていても、まずは本文に戻す。
       setResTab("body");
+      // 検索語が残っていれば、新しい本文の最初の一致を見せる。
+      restartFind();
       onSent({
         status: outcome.data.status,
         timeMs: outcome.data.timeMs,
@@ -361,6 +426,23 @@ export default function RequestView({
     return true;
   }
 
+  // 本文の検索欄。JSON のときは Tree / Raw の切り替えと同じ行に、それ以外は単独の行に置く。
+  const findBar = (
+    <FindBar
+      query={query}
+      onQuery={changeQuery}
+      count={findCount}
+      capped={findCapped}
+      current={findAt}
+      onStep={stepFind}
+      inputRef={findRef}
+    />
+  );
+  const textFind =
+    query !== "" && textMatches !== null
+      ? { matches: textMatches, current: findAt, seq: findSeq }
+      : null;
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 中の入力欄からバブルしてくるキー操作を 1 か所で拾うだけで、この div 自体は操作対象ではない
     <div
@@ -371,6 +453,14 @@ export default function RequestView({
         // ハンドラが閉じる更新を出すと、同じイベントがここに届く前に再描画が挟まり、
         // 閉じた後のハンドラが呼ばれて送信してしまうため。発生元の要素で見る。
         if ((e.target as HTMLElement | null)?.closest(".overlay")) return;
+        // 検索欄が出ているときの Cmd/Ctrl+F は、そこへ移す。ブラウザのページ内検索は
+        // サイドパネルの中身を探せないので、同じキーで本文を探せるほうが役に立つ。
+        if (isFindShortcut(e) && findRef.current) {
+          e.preventDefault();
+          findRef.current.focus();
+          findRef.current.select();
+          return;
+        }
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !sending) {
           e.preventDefault();
           send();
@@ -842,30 +932,42 @@ export default function RequestView({
             </div>
             {resTab === "body" && res.json !== undefined && (
               <>
-                <div className="subtabs" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={resMode === "tree"}
-                    className={resMode === "tree" ? "subtab active" : "subtab"}
-                    onClick={() => setResMode("tree")}
-                  >
-                    Tree
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={resMode === "raw"}
-                    className={resMode === "raw" ? "subtab active" : "subtab"}
-                    onClick={() => setResMode("raw")}
-                  >
-                    Raw
-                  </button>
+                <div className="bodybar">
+                  <div className="subtabs" role="tablist">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={resMode === "tree"}
+                      className={resMode === "tree" ? "subtab active" : "subtab"}
+                      onClick={() => changeResMode("tree")}
+                    >
+                      Tree
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={resMode === "raw"}
+                      className={resMode === "raw" ? "subtab active" : "subtab"}
+                      onClick={() => changeResMode("raw")}
+                    >
+                      Raw
+                    </button>
+                  </div>
+                  {findBar}
                 </div>
                 {resMode === "tree" ? (
                   <div className="resbody">
                     <JsonTree
                       value={res.json}
+                      find={
+                        query === ""
+                          ? null
+                          : {
+                              query,
+                              current: treeMatches?.matches[findAt] ?? null,
+                              seq: findSeq,
+                            }
+                      }
                       onPick={(key, value) =>
                         setPick({
                           // 配列の添字は名前の候補にならないので、そのときは空で開く。
@@ -876,15 +978,20 @@ export default function RequestView({
                     />
                   </div>
                 ) : (
-                  <BodyText key={sendCount} text={res.bodyText} />
+                  <BodyText key={sendCount} text={res.bodyText} find={textFind} />
                 )}
               </>
             )}
             {resTab === "body" && res.json === undefined && (
-              <BodyText
-                key={sendCount}
-                text={res.bodyText === "" ? "(empty body)" : res.bodyText}
-              />
+              <>
+                {/* 本文が空なら探すものが無いので、検索欄も出さない。 */}
+                {res.bodyText !== "" && <div className="bodybar">{findBar}</div>}
+                <BodyText
+                  key={sendCount}
+                  text={res.bodyText === "" ? "(empty body)" : res.bodyText}
+                  find={res.bodyText === "" ? null : textFind}
+                />
+              </>
             )}
             {resTab === "response" && (
               <div className="resheaders mono">
@@ -975,4 +1082,21 @@ export default function RequestView({
       )}
     </div>
   );
+}
+
+/** macOS かどうか。検索のショートカットに使う修飾キーを決めるために見る。 */
+const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/**
+ * 「ページ内検索」のキー操作かどうかを判定する。macOS は Cmd+F、それ以外は Ctrl+F。
+ *
+ * macOS で Ctrl+F まで拾わないのは、入力欄でカーソルを 1 文字進める操作に
+ * 使われているため。横取りすると、その操作に慣れた人の入力を壊す。
+ *
+ * @param e キーが押されたときのイベント
+ * @returns 検索のキー操作なら true
+ */
+function isFindShortcut(e: KeyboardEvent): boolean {
+  if (e.key.toLowerCase() !== "f" || e.shiftKey || e.altKey) return false;
+  return IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
