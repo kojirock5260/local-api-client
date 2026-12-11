@@ -81,7 +81,7 @@ Everything for the Chrome Web Store lives in `store/`: `npm run pack` builds and
 - **Very large bodies are shown in part at first.** The first 100,000 characters are rendered, and *Show all* renders the rest. The tree view shows 200 children per level and offers *Show more*. Copy and Download always use the whole body
 - **Find in body** searches everything that was received, not only what is rendered. In the Raw view it counts occurrences and moves the shown part to where the match is. In the Tree view it counts keys and values that contain the text, opens the branches on the way, and array indexes are not searched. Case is ignored. Counting stops at 1,000 matches and shows `1,000+`. A truncated body is searched as far as it was kept
 - **Download** saves the body exactly as received, named after the path and the Content-Type. It is not offered for truncated bodies
-- **History and saved requests hold 30 entries each.** Older ones are dropped automatically
+- **History holds 30 entries and saved requests hold 200.** Older ones are dropped automatically. When saving pushes one out, the message names it
 - **History keeps the response too**, so clicking an entry brings back what you got.
   Bodies kept in history are capped at 30 KB; anything longer is cut and marked `truncated`
 - **A `truncated` body is never parsed as JSON**, so the raw text is shown instead of the tree

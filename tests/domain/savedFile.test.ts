@@ -102,7 +102,14 @@ describe("mergeSaved", () => {
   it("respects the limit", () => {
     const current = make("a");
     const incoming = [...make("b"), ...make("c")];
-    const { items } = mergeSaved(current, incoming, { limit: 2 });
+    const { items, dropped } = mergeSaved(current, incoming, { limit: 2 });
     expect(items).toHaveLength(2);
+    expect(dropped).toBe(1);
+  });
+
+  it("reports nothing dropped while within the limit", () => {
+    expect(mergeSaved(make("a"), make("b"), { limit: 2 }).dropped).toBe(0);
+    // 上書きは件数が増えないので、上限いっぱいでも落ちない。
+    expect(mergeSaved(make("a"), make("a"), { limit: 1 }).dropped).toBe(0);
   });
 });

@@ -1,7 +1,16 @@
 import type { Draft } from "./request";
 
-/** 保存リクエストの保持件数。これを超えると古いものから自動的に消える。 */
-export const SAVED_LIMIT = 30;
+/**
+ * 保存リクエストの保持件数。これを超えると古いものから自動的に消える。
+ *
+ * 1.1 で 30 から引き上げた。保存はユーザーが選んで残したものなので、
+ * 普通に使っていて上限に当たり、気づかないうちに古い保存が消えるのは避けたい。
+ * 保存 1 件は Draft だけでレスポンスを持たないので小さく（多くは 1〜2KB）、
+ * この件数でも `chrome.storage.local` の容量に対して十分に余裕がある。
+ *
+ * 無制限にしないのは、容量を使い切ると履歴や編集中の内容まで書けなくなるため。
+ */
+export const SAVED_LIMIT = 200;
 
 /** ユーザーが名前を付けて明示的に保存したリクエスト。 */
 export type SavedRequest = Draft & {
@@ -67,6 +76,23 @@ export function upsertSaved(
   return existing
     ? items.map((x) => (x.id === existing.id ? entry : x))
     : [entry, ...items].slice(0, limit);
+}
+
+/**
+ * 新しく 1 件足したときに押し出される保存を返す。
+ *
+ * 上限で古い保存が消えること自体は一覧に書いてあるが、保存した瞬間には何も出ない。
+ * どれが消えたのかをその場で伝えるために、消える前に名前を控えるのに使う。
+ *
+ * @param items いまの保存一覧。新しい順に並んでいることを前提にする
+ * @param limit 上限。省略時は {@link SAVED_LIMIT}
+ * @returns 押し出される保存。まだ上限に達していなければ undefined
+ */
+export function evictedBy(
+  items: SavedRequest[],
+  limit: number = SAVED_LIMIT,
+): SavedRequest | undefined {
+  return items.length >= limit ? items[limit - 1] : undefined;
 }
 
 /**

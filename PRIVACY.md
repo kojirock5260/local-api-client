@@ -18,7 +18,7 @@ own device:
 |---|---|
 | `editor` | The request you are currently editing (method, URL, query rows, headers, body, and whether to send cookies) |
 | `history` | Up to 30 past requests, together with their responses |
-| `saved` | Up to 30 requests you explicitly saved, with names and groups |
+| `saved` | Up to 200 requests you explicitly saved, with names and groups |
 | `vars` | The variables you defined (names and values), which may include tokens you put there |
 
 Response bodies kept in history are capped at 30 KB; anything longer is truncated.

@@ -148,15 +148,16 @@ function sanitize(s: unknown, i: number): SavedRequest {
  * @param current いま手元にある保存一覧
  * @param incoming 取り込むエントリ。{@link parseSavedFile} を通したもの
  * @param opts 上限を差し替えるための差し込み口。省略時は {@link SAVED_LIMIT}
- * @returns 統合後の一覧と、追加・更新それぞれの件数（トーストの表示に使う）。
- *   件数は切り捨て前に数えた値。追加分は先頭に積まれるので普通は残るが、
- *   取り込んだ件数そのものが上限を超えると、その分は落ちて `added` と食い違う
+ * @returns 統合後の一覧と、追加・更新・切り捨てそれぞれの件数（トーストの表示に使う）。
+ *   `added` と `updated` は切り捨て前に数えた値。追加分は先頭に積まれるので普通は残るが、
+ *   取り込んだ件数そのものが上限を超えると、その分は落ちて `added` と食い違う。
+ *   `dropped` は上限で切り捨てた件数で、黙って消さずに知らせるために返す
  */
 export function mergeSaved(
   current: SavedRequest[],
   incoming: SavedRequest[],
   opts: { limit?: number } = {},
-): { items: SavedRequest[]; added: number; updated: number } {
+): { items: SavedRequest[]; added: number; updated: number; dropped: number } {
   const { limit = SAVED_LIMIT } = opts;
   let items = [...current];
   let added = 0;
@@ -172,5 +173,10 @@ export function mergeSaved(
       added++;
     }
   }
-  return { items: items.slice(0, limit), added, updated };
+  return {
+    items: items.slice(0, limit),
+    added,
+    updated,
+    dropped: Math.max(0, items.length - limit),
+  };
 }

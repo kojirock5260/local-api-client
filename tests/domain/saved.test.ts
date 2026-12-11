@@ -3,7 +3,9 @@ import { emptyDraft } from "../../src/domain/request";
 import {
   copyName,
   duplicateSaved,
+  evictedBy,
   groupSaved,
+  SAVED_LIMIT,
   type SavedRequest,
   upsertSaved,
 } from "../../src/domain/saved";
@@ -69,6 +71,49 @@ describe("upsertSaved with groups", () => {
     }
     expect(items).toHaveLength(3);
     expect(items.map((s) => s.name)).toEqual(["r4", "r3", "r2"]);
+  });
+
+  it("keeps 200 by default", () => {
+    expect(SAVED_LIMIT).toBe(200);
+    let items: SavedRequest[] = [];
+    for (let i = 0; i < 201; i++) {
+      items = upsertSaved(items, emptyDraft(), `r${i}`, undefined, { now: i });
+    }
+    expect(items).toHaveLength(200);
+    expect(items[199].name).toBe("r1");
+  });
+});
+
+describe("evictedBy", () => {
+  /**
+   * 名前だけ違う保存を、新しい順に作る。
+   *
+   * @param names 新しい順の名前
+   * @returns 保存一覧
+   */
+  function list(...names: string[]): SavedRequest[] {
+    let items: SavedRequest[] = [];
+    [...names].reverse().forEach((name, i) => {
+      items = upsertSaved(items, emptyDraft(), name, undefined, { now: i });
+    });
+    return items;
+  }
+
+  it("returns nothing while there is room", () => {
+    expect(evictedBy(list("b", "a"), 3)).toBeUndefined();
+    expect(evictedBy([], 3)).toBeUndefined();
+  });
+
+  it("returns the oldest once the list is full", () => {
+    expect(evictedBy(list("c", "b", "a"), 3)?.name).toBe("a");
+  });
+
+  it("names the same entry that upsertSaved then drops", () => {
+    const items = list("c", "b", "a");
+    const evicted = evictedBy(items, 3);
+    const next = upsertSaved(items, emptyDraft(), "d", undefined, { limit: 3, now: 9 });
+    expect(next.map((s) => s.name)).toEqual(["d", "c", "b"]);
+    expect(next.some((s) => s.id === evicted?.id)).toBe(false);
   });
 });
 

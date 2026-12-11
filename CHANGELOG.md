@@ -11,6 +11,7 @@
 ### Changed
 
 - When the panel is too narrow for the tabs and the buttons to share a line, the cURL / Paste / Save / Send buttons move to a line above the tabs instead of being squeezed.
+- **Saved requests hold 200 instead of 30.** When saving does push the oldest one out, the message now names it instead of dropping it silently. Import reports how many were removed.
 - The demo server's `POST /login` also returns the token that `/secret` expects, to try variables with.
 
 ### Compatibility

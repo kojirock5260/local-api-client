@@ -14,7 +14,13 @@ import {
   normalizeDraft,
 } from "../domain/request";
 import type { ResponseData } from "../domain/response";
-import { duplicateSaved, type SavedRequest, savedKey, upsertSaved } from "../domain/saved";
+import {
+  duplicateSaved,
+  evictedBy,
+  type SavedRequest,
+  savedKey,
+  upsertSaved,
+} from "../domain/saved";
 import { mergeSaved, parseSavedFile } from "../domain/savedFile";
 import { setVariable, toLookup } from "../domain/variables";
 import HistoryView from "./HistoryView";
@@ -182,9 +188,13 @@ export default function App() {
   function importSaved(text: string) {
     try {
       const incoming = parseSavedFile(text);
-      const { items, added, updated } = mergeSaved(saved, incoming);
+      const { items, added, updated, dropped } = mergeSaved(saved, incoming);
       setSaved(items);
-      notify(`Imported: ${added} added, ${updated} updated`, "success");
+      // 上限で落ちた保存があれば、黙って消さずに件数を添える。
+      notify(
+        `Imported: ${added} added, ${updated} updated${dropped > 0 ? `, ${dropped} oldest removed` : ""}`,
+        "success",
+      );
     } catch (e) {
       notify(e instanceof Error ? e.message : "Import failed.", "danger");
     }
@@ -194,6 +204,7 @@ export default function App() {
    * 現在の Draft に名前を付けて保存する。
    * 同じグループ + 名前がすでにあれば上書きになるので、トーストの文言を変えて知らせる。
    * 上書きかどうかは更新前の一覧で判定する必要があるため、setSaved より先に調べる。
+   * 上限に達していて古い保存が押し出されるときは、その名前も添える。
    *
    * @param name 保存リクエストの名前
    * @param group グループ名。グループなしのときは空文字
@@ -201,8 +212,14 @@ export default function App() {
   function saveRequest(name: string, group: string) {
     const key = savedKey(group, name);
     const exists = saved.some((s) => savedKey(s.group, s.name) === key);
+    const evicted = exists ? undefined : evictedBy(saved);
     setSaved((s) => upsertSaved(s, draft, name, group));
-    notify(exists ? `Updated “${name.trim()}”` : `Saved “${name.trim()}”`, "success");
+    notify(
+      exists
+        ? `Updated “${name.trim()}”`
+        : `Saved “${name.trim()}”${evicted ? ` · removed oldest “${evicted.name}”` : ""}`,
+      "success",
+    );
   }
 
   /**
@@ -222,10 +239,14 @@ export default function App() {
    * @param id 複製元の id。存在しない id なら何も起きない
    */
   function duplicateSavedRequest(id: string) {
+    const evicted = evictedBy(saved);
     const { items, name } = duplicateSaved(saved, id);
     if (name === null) return;
     setSaved(items);
-    notify(`Duplicated as “${name}”`, "success");
+    notify(
+      `Duplicated as “${name}”${evicted ? ` · removed oldest “${evicted.name}”` : ""}`,
+      "success",
+    );
   }
 
   /**
