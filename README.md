@@ -15,6 +15,7 @@ A minimal REST client for localhost, as a Chrome extension side panel.
 ## Features
 
 - GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS with custom headers
+- **Params** tab that shows the query in the path as key-value rows; uncheck a row to leave it out without losing it
 - Body as key-value **Fields** (sent as JSON), **Form** (`application/x-www-form-urlencoded`), or **Raw** text
 - **Streaming**: the response is shown as it arrives, so SSE and other long-lived responses work
 - **Copy as cURL** and **Paste cURL**: paste a `curl` command from docs or an AI and it becomes the request
@@ -66,6 +67,7 @@ Everything for the Chrome Web Store lives in `store/`: `npm run pack` builds and
 
 ## Notes
 
+- **Params** shows the query exactly as it is written in the path. Nothing is decoded or re-encoded, so `a+b` and `a%20b` stay as they are, and editing one row leaves the others untouched. Typing `&` or `#` in a row (or `=` in a key) writes it to the path percent-encoded, so it cannot split the pair. Unchecked rows are saved with the request but are not part of the URL
 - **Body (Fields)** values keep their JSON type when they parse (`30` → number, `"30"` → string, `true` → boolean), and are sent as plain strings otherwise. `application/json` is added automatically unless you set a Content-Type
 - **Body (Form)** sends the same rows as `application/x-www-form-urlencoded`. Values are sent as strings, and repeated keys are kept
 - **Paste cURL** understands `-X`, `-H`, `-d` / `--data-*`, `--json`, `-u`, `-G`, `-I`, `-b`, `-A` and ignores flags that do not change the request (`-s`, `-k`, `-L`, …). Bodies read from files (`-d @file`) and multipart (`-F`) are dropped with a warning. Anything not on localhost / 127.0.0.1 is rejected. You can also paste a command straight into the path field

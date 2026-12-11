@@ -208,6 +208,9 @@ button {
   align-items: center;
   gap: 2px;
   border-bottom: 1px solid var(--border);
+  /* パネルが狭くてタブとボタンが 1 段に並ばないときは、ボタンの列を上の段へ送る。
+     下ではなく上なのは、タブの下線を仕切り線から離さないため。 */
+  flex-wrap: wrap-reverse;
 }
 
 .tab {
@@ -218,6 +221,20 @@ button {
   color: var(--muted);
   cursor: pointer;
   font-size: 12px;
+  white-space: nowrap;
+}
+
+/* タブの右に並ぶボタンの列。折り返したあとも右端に寄せる。 */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.actions > * {
+  flex: none;
+  white-space: nowrap;
 }
 
 .tab.active {

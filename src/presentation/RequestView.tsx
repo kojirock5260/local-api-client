@@ -1,11 +1,12 @@
 import type { Dispatch, StateUpdater } from "preact/hooks";
-import { useRef, useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { createSend, type Progress, TIMEOUT_MS } from "../application/sendRequest";
 import { upsertHeader } from "../domain/auth";
 import { fromCurl, toCurl } from "../domain/curl";
 import { responseFilename } from "../domain/filename";
 import { type StoredResponse, toStoredResponse } from "../domain/history";
 import { formatJson, jsonError, looksLikeJson } from "../domain/json";
+import { editParam, reconcileParams, removeParam } from "../domain/params";
 import {
   type Draft,
   type HeaderRow,
@@ -63,7 +64,12 @@ export default function RequestView({
 }: Props) {
   const { method, origin, path, headers, body, bodyMode, bodyFields } = draft;
 
-  const [reqTab, setReqTab] = useState<"headers" | "body">("headers");
+  // Params の行は、描画のたびにパスへ合わせ直したものを使う。パス欄への入力、cURL の取り込み、
+  // 古い保存データの読み込みのどこから来ても、行が実際に送る URL と食い違わないようにするため。
+  const params = useMemo(() => reconcileParams(draft.params, path), [draft.params, path]);
+  const paramCount = params.filter((p) => p.enabled && (p.key !== "" || p.value !== "")).length;
+
+  const [reqTab, setReqTab] = useState<"params" | "headers" | "body">("headers");
   const [resTab, setResTab] = useState<"body" | "response" | "request">("body");
   const [sending, setSending] = useState(false);
   const [res, setRes] = useState<ResponseData | null>(initialResponse ?? null);
@@ -132,6 +138,26 @@ export default function RequestView({
    * @param p 差し替えたい項目だけを持つオブジェクト
    */
   const patch = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
+
+  /**
+   * パス欄の内容を差し替える。Params の行も同じ更新で揃えておく。
+   * 揃えずに置くと、保存や履歴に「パスと合わない行」が残ってしまうため。
+   *
+   * @param next 新しいパス
+   */
+  function setPath(next: string) {
+    patch({ path: next, params: reconcileParams(params, next) });
+  }
+
+  /**
+   * Params の行を 1 つ書き換え、パスのクエリにも反映する。
+   *
+   * @param id 書き換える行の id
+   * @param p 変えたい項目だけを持つオブジェクト
+   */
+  function updateParam(id: string, p: Partial<HeaderRow>) {
+    patch(editParam(path, params, id, p));
+  }
 
   /**
    * ヘッダー行を 1 つ書き換える。
@@ -285,7 +311,7 @@ export default function RequestView({
    * @param warnings 落としたオプションなどの警告。あればトーストで知らせる
    */
   function applyImport(next: Draft, warnings: string[]) {
-    setDraft(next);
+    setDraft({ ...next, params: reconcileParams(next.params, next.path) });
     setRes(null);
     setError(null);
     setPartial(null);
@@ -368,7 +394,7 @@ export default function RequestView({
             <input
               className="path mono"
               value={path}
-              onInput={(e) => patch({ path: e.currentTarget.value })}
+              onInput={(e) => setPath(e.currentTarget.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !sending) send();
               }}
@@ -383,6 +409,15 @@ export default function RequestView({
         </div>
 
         <div className="tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={reqTab === "params"}
+            className={reqTab === "params" ? "tab active" : "tab"}
+            onClick={() => setReqTab("params")}
+          >
+            Params{paramCount > 0 && <span className="count"> {paramCount}</span>}
+          </button>
           <button
             type="button"
             role="tab"
@@ -403,42 +438,93 @@ export default function RequestView({
           >
             Body
           </button>
-          <div className="spacer" />
-          <button type="button" className="btn" onClick={copyCurl} title="Copy as cURL command">
-            cURL
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setCurlOpen(true)}
-            title="Paste a cURL command to load it"
-            disabled={sending}
-          >
-            Paste
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setDialogOpen(true)}
-            disabled={sending}
-          >
-            Save
-          </button>
-          {sending ? (
-            <button type="button" className="send cancel" onClick={cancel}>
-              Cancel
+          {/* ボタンはひとまとめにしておく。パネルが狭くてタブと並ばないときに、
+              ばらばらにではなく列ごと上の段へ折り返させるため。 */}
+          <div className="actions">
+            <button type="button" className="btn" onClick={copyCurl} title="Copy as cURL command">
+              cURL
             </button>
-          ) : (
             <button
               type="button"
-              className="send"
-              onClick={send}
-              title="Enter in the path field, or Cmd/Ctrl+Enter anywhere"
+              className="btn"
+              onClick={() => setCurlOpen(true)}
+              title="Paste a cURL command to load it"
+              disabled={sending}
             >
-              Send ↵
+              Paste
             </button>
-          )}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setDialogOpen(true)}
+              disabled={sending}
+            >
+              Save
+            </button>
+            {sending ? (
+              <button type="button" className="send cancel" onClick={cancel}>
+                Cancel
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="send"
+                onClick={send}
+                title="Enter in the path field, or Cmd/Ctrl+Enter anywhere"
+              >
+                Send ↵
+              </button>
+            )}
+          </div>
         </div>
+
+        {reqTab === "params" && (
+          <div className="headers">
+            {params.map((p) => (
+              <div className="hrow" key={p.id}>
+                <input
+                  type="checkbox"
+                  checked={p.enabled}
+                  onChange={(e) => updateParam(p.id, { enabled: e.currentTarget.checked })}
+                  aria-label="Enable param"
+                />
+                <input
+                  className="mono"
+                  value={p.key}
+                  onInput={(e) => updateParam(p.id, { key: e.currentTarget.value })}
+                  placeholder={p.key === "" && p.value === "" ? "page" : undefined}
+                  spellcheck={false}
+                />
+                <input
+                  className="mono"
+                  value={p.value}
+                  onInput={(e) => updateParam(p.id, { value: e.currentTarget.value })}
+                  // 例は空行にだけ出す。`?debug` のようなキーだけの行に出すと、値が入っているように見える。
+                  placeholder={p.key === "" && p.value === "" ? "2" : undefined}
+                  spellcheck={false}
+                />
+                <button
+                  type="button"
+                  className="ghost"
+                  onClick={() => patch(removeParam(path, params, p.id))}
+                  aria-label="Remove param"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="ghost add"
+              onClick={() => patch({ params: [...params, newHeader()] })}
+            >
+              + Add param
+            </button>
+            <span className="note">
+              Mirrors the query in the path, as written. Unchecked rows stay here and are not sent.
+            </span>
+          </div>
+        )}
 
         {reqTab === "headers" && (
           <div className="headers">

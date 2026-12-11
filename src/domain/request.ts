@@ -31,6 +31,12 @@ export type Draft = {
   method: Method;
   origin: string;
   path: string;
+  /**
+   * Params タブの行。送信に使うのは `path` のクエリで、こちらはその見え方にすぎない。
+   * それでも持つのは、チェックを外した行が `path` には残らないため。
+   * `path` と食い違っていたら `path` を正とする（`reconcileParams` を参照）。
+   */
+  params: HeaderRow[];
   headers: HeaderRow[];
   bodyMode: BodyMode;
   /** `fields` と `form` で共有する行。切り替えても入力が消えないようにするため。 */
@@ -64,6 +70,7 @@ export const emptyDraft = (): Draft => ({
   method: "GET",
   origin: ORIGINS[0],
   path: ":3000/",
+  params: [newHeader()],
   headers: [newHeader()],
   bodyMode: "fields",
   bodyFields: [newHeader()],
@@ -78,6 +85,8 @@ export const emptyDraft = (): Draft => ({
  * v0.6 より前に保存された Draft には `bodyMode` と `bodyFields` がない。
  * その場合は、本文があれば raw モード、なければ fields モードとして開く。
  * 1.0 より前の Draft には `cookies` がなく、その場合は付けない扱いになる。
+ * 1.1 より前の Draft には `params` がなく、その場合は空行 1 つで補う。
+ * 行は画面に出すときに `path` のクエリから作り直されるので、ここでは揃えない。
  *
  * @param d 保存されていた Draft。項目が欠けていても、undefined や null でもよい
  * @returns 全項目が揃った Draft。`d` が無効なときは {@link emptyDraft} と同じもの
@@ -90,6 +99,7 @@ export function normalizeDraft(d: Partial<Draft> | undefined | null): Draft {
     method: (METHODS as readonly unknown[]).includes(d.method) ? (d.method as Method) : base.method,
     origin: typeof d.origin === "string" ? d.origin : base.origin,
     path: typeof d.path === "string" ? d.path : base.path,
+    params: Array.isArray(d.params) && d.params.length > 0 ? d.params : [newHeader()],
     headers: Array.isArray(d.headers) && d.headers.length > 0 ? d.headers : [newHeader()],
     bodyMode:
       d.bodyMode === "raw" || d.bodyMode === "fields" || d.bodyMode === "form"

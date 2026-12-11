@@ -1,4 +1,4 @@
-import { METHODS, normalizeDraft, ORIGINS } from "./request";
+import { type HeaderRow, METHODS, normalizeDraft, ORIGINS } from "./request";
 import { SAVED_LIMIT, type SavedRequest, savedKey } from "./saved";
 
 /** 保存リクエストを受け渡しするためのエクスポートファイルの形。 */
@@ -51,14 +51,42 @@ export function parseSavedFile(text: string): SavedRequest[] {
 }
 
 /**
+ * ファイルから読んだ行の配列を検証する。ヘッダー・ボディフィールド・Params で共通。
+ *
+ * 壊れている行（キーか値が文字列でないもの）だけを黙って捨てる。
+ * enabled は省略されていたら有効とみなす（false と明示されたときだけ無効）。
+ * id は取り込み側で振り直す。
+ *
+ * @param v ファイルから読んだ値。形は一切保証されていない
+ * @returns 検証を通った行。`v` が配列でなければ undefined
+ */
+function rows(v: unknown): HeaderRow[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  return v
+    .filter(
+      (h): h is { key: string; value: string; enabled?: unknown } =>
+        typeof (h as Record<string, unknown>)?.key === "string" &&
+        typeof (h as Record<string, unknown>)?.value === "string",
+    )
+    .map((h) => ({
+      id: crypto.randomUUID(),
+      key: h.key,
+      value: h.value,
+      enabled: h.enabled !== false,
+    }));
+}
+
+/**
  * エクスポートファイルの 1 エントリを検証して {@link SavedRequest} に変換する。
  *
  * origin は文字列の形を見るのではなく、`ORIGINS` に含まれるかどうかで判定する。
  * 細工したファイルを読ませて外部ホストへ送信させる手口を、ここで止めるため。
  * 送信時にも `buildUrl` が同じ判定をするので、防御は二重になっている。
  *
- * ヘッダーとボディフィールドは、壊れている行だけを黙って捨てる。
+ * ヘッダー・ボディフィールド・Params は、壊れている行だけを黙って捨てる（{@link rows}）。
  * 名前やオリジンと違って、行が 1 つ欠けても危険にはならないため。
+ * Params の行がパスのクエリと食い違っていても、ここでは直さない。
+ * 送信に使うのはパスのほうで、行は画面に出すときにパスへ合わせ直される。
  *
  * id は取り込み側で振り直す。書き出し元の id をそのまま使うと、
  * 手元にある別の保存リクエストと衝突するおそれがあるため。
@@ -84,47 +112,17 @@ function sanitize(s: unknown, i: number): SavedRequest {
   }
   if (typeof e.path !== "string" || typeof e.body !== "string") throw fail("invalid path or body.");
 
-  // enabled は省略されていたら有効とみなす（false と明示されたときだけ無効）。
-  const headers = Array.isArray(e.headers)
-    ? e.headers
-        .filter(
-          (h): h is { key: string; value: string; enabled?: unknown } =>
-            typeof (h as Record<string, unknown>)?.key === "string" &&
-            typeof (h as Record<string, unknown>)?.value === "string",
-        )
-        .map((h) => ({
-          id: crypto.randomUUID(),
-          key: h.key,
-          value: h.value,
-          enabled: h.enabled !== false,
-        }))
-    : [];
-
-  // 配列そのものが無いときは undefined を渡す。normalizeDraft が空行 1 つで補ってくれる。
-  const bodyFields = Array.isArray(e.bodyFields)
-    ? e.bodyFields
-        .filter(
-          (h): h is { key: string; value: string; enabled?: unknown } =>
-            typeof (h as Record<string, unknown>)?.key === "string" &&
-            typeof (h as Record<string, unknown>)?.value === "string",
-        )
-        .map((h) => ({
-          id: crypto.randomUUID(),
-          key: h.key,
-          value: h.value,
-          enabled: h.enabled !== false,
-        }))
-    : undefined;
-
   return {
     // 古い形式のファイルも読めるよう、Draft 部分は normalizeDraft に通す。
     ...normalizeDraft({
       method: e.method as SavedRequest["method"],
       origin: e.origin as string,
       path: e.path as string,
-      headers,
+      // 配列そのものが無いときは undefined になる。normalizeDraft が空行 1 つで補ってくれる。
+      params: rows(e.params),
+      headers: rows(e.headers) ?? [],
       bodyMode: e.bodyMode as SavedRequest["bodyMode"],
-      bodyFields,
+      bodyFields: rows(e.bodyFields),
       body: e.body as string,
       // true と明示されたときだけ有効。それ以外は付けない側に倒す。
       cookies: e.cookies === true,

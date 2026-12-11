@@ -29,6 +29,21 @@ describe("normalizeDraft", () => {
     expect(normalizeDraft({ ...emptyDraft(), cookies: "yes" as never }).cookies).toBe(false);
   });
 
+  it("fills in one empty param row for drafts saved before 1.1", () => {
+    const legacy = { ...emptyDraft(), path: ":3000/users?page=2" } as Record<string, unknown>;
+    delete legacy.params;
+    const d = normalizeDraft(legacy);
+    expect(d.params).toHaveLength(1);
+    expect(d.params[0]).toMatchObject({ key: "", value: "", enabled: true });
+    // パスには触れない。行は画面に出すときにパスから作り直される。
+    expect(d.path).toBe(":3000/users?page=2");
+  });
+
+  it("keeps the param rows it was given", () => {
+    const rows = [{ id: "1", key: "off", value: "x", enabled: false }];
+    expect(normalizeDraft({ ...emptyDraft(), params: rows }).params).toEqual(rows);
+  });
+
   it("replaces an invalid method with the default", () => {
     expect(normalizeDraft({ ...emptyDraft(), method: "FETCH" as never }).method).toBe("GET");
   });

@@ -31,6 +31,37 @@ describe("serialize / parse round trip", () => {
     expect(parseSavedFile(JSON.stringify(file))[0].cookies).toBe(false);
   });
 
+  it("keeps param rows, including unchecked ones, across a round trip", () => {
+    const draft = {
+      ...emptyDraft(),
+      path: ":3000/users?page=2",
+      params: [
+        { id: "1", key: "page", value: "2", enabled: true },
+        { id: "2", key: "debug", value: "1", enabled: false },
+      ],
+    };
+    const parsed = parseSavedFile(serializeSaved(upsertSaved([], draft, "list")));
+    expect(parsed[0].path).toBe(":3000/users?page=2");
+    expect(parsed[0].params.map((r) => [r.key, r.value, r.enabled])).toEqual([
+      ["page", "2", true],
+      ["debug", "1", false],
+    ]);
+    expect(parsed[0].params[0].id).not.toBe("1");
+  });
+
+  it("reads files written before 1.1, which have no param rows", () => {
+    const file = JSON.parse(serializeSaved(make("x")));
+    delete file.saved[0].params;
+    expect(parseSavedFile(JSON.stringify(file))[0].params).toHaveLength(1);
+  });
+
+  it("drops malformed param rows", () => {
+    const file = JSON.parse(serializeSaved(make("x")));
+    file.saved[0].params = [{ key: "ok", value: "1" }, { key: 1, value: "2" }, null];
+    const parsed = parseSavedFile(JSON.stringify(file));
+    expect(parsed[0].params.map((r) => r.key)).toEqual(["ok"]);
+  });
+
   it("rejects non-JSON", () => {
     expect(() => parseSavedFile("not json")).toThrow(/valid JSON/);
   });

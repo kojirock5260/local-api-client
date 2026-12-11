@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Params tab.** The query in the path is shown as key-value rows, next to Headers and Body. Rows and the path stay in sync both ways. Unchecking a row takes it out of the request and keeps it for later. Values are shown as written: nothing is decoded or re-encoded, and editing one row leaves the others untouched.
+
+### Changed
+
+- When the panel is too narrow for the tabs and the buttons to share a line, the cURL / Paste / Save / Send buttons move to a line above the tabs instead of being squeezed.
+
+### Compatibility
+
+- Export files keep `version: 1`. Param rows are a new optional field. Older versions ignore it and still send the same URL, because the query stays in the path.
+
 ## 1.0.0 (2026-09-17)
 
 ### Added
