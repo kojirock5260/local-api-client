@@ -6,14 +6,22 @@ import {
   pushHistory,
   type StoredResponse,
 } from "../domain/history";
-import { type Draft, emptyDraft, normalizeDraft } from "../domain/request";
+import {
+  type Draft,
+  emptyDraft,
+  type HeaderRow,
+  newHeader,
+  normalizeDraft,
+} from "../domain/request";
 import type { ResponseData } from "../domain/response";
 import { duplicateSaved, type SavedRequest, savedKey, upsertSaved } from "../domain/saved";
 import { mergeSaved, parseSavedFile } from "../domain/savedFile";
+import { setVariable, toLookup } from "../domain/variables";
 import HistoryView from "./HistoryView";
 import RequestView from "./RequestView";
 import SavedView from "./SavedView";
 import Toasts, { type ToastItem, type ToastKind } from "./Toast";
+import VarsDialog from "./VarsDialog";
 
 /** 上部のタブで切り替わる画面。 */
 type View = "request" | "history" | "saved";
@@ -32,6 +40,11 @@ export default function App() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [saved, setSaved] = useState<SavedRequest[]>([]);
+
+  // 変数の行。どのリクエストからも使う共通の値なので、Draft には入れずにここで持つ。
+  // 保存リクエストのエクスポートには含めない。トークンのような値が入るため。
+  const [vars, setVars] = useState<HeaderRow[]>(() => [newHeader()]);
+  const [varsOpen, setVarsOpen] = useState(false);
 
   // 履歴や保存から読み込むたびに増やす値。RequestView の key に渡している。
   // key が変わると作り直されるので、前に表示していたレスポンスが消える。
@@ -94,14 +107,17 @@ export default function App() {
   // Draft だけ normalizeDraft を通すのは、古い形式で保存されている可能性があるため。
   useEffect(() => {
     (async () => {
-      const [d, h, s] = await Promise.all([
+      const [d, h, s, v] = await Promise.all([
         load<Draft>("editor", emptyDraft()),
         load<HistoryEntry[]>("history", []),
         load<SavedRequest[]>("saved", []),
+        load<HeaderRow[]>("vars", []),
       ]);
       setDraft(normalizeDraft(d));
       setHistory(h);
       setSaved(s);
+      // 一覧が空でも入力を始められるよう、空行 1 つは必ず置く。
+      setVars(Array.isArray(v) && v.length > 0 ? v : [newHeader()]);
       setReady(true);
     })();
   }, []);
@@ -124,6 +140,13 @@ export default function App() {
     if (ready) persist("saved", saved);
   }, [saved, ready]);
 
+  // 変数も入力のたびに変わるので、Draft と同じく少し待ってからまとめて書く。
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => persist("vars", vars), 300);
+    return () => clearTimeout(t);
+  }, [vars, ready]);
+
   /**
    * 送信が終わるたびに呼ばれ、履歴に 1 件足す。
    * レスポンスは本文を切り詰めたうえで一緒に残す（{@link HistoryEntry} を参照）。
@@ -137,6 +160,17 @@ export default function App() {
     response?: StoredResponse;
   }) {
     setHistory((h) => pushHistory(h, draft, result));
+  }
+
+  /**
+   * レスポンスから選ばれた値を変数に入れる。同じ名前があれば値を差し替える。
+   *
+   * @param name 変数の名前
+   * @param value 入れる値
+   */
+  function setVar(name: string, value: string) {
+    setVars((v) => setVariable(v, name, value));
+    notify(`Saved as {{${name}}}`, "success");
   }
 
   /**
@@ -216,11 +250,22 @@ export default function App() {
     setView("request");
   }
 
+  // ボタンに出す数。いま実際に使える変数（チェックが入っていて名前のあるもの、重複は 1 つ）を数える。
+  const varCount = toLookup(vars).size;
+
   return (
     <div className="app">
       <header className="titlebar">
         <span className="logo">▸_</span>
         <h1>Local API Client</h1>
+        <button
+          type="button"
+          className="ghost varsbtn"
+          onClick={() => setVarsOpen(true)}
+          title="Variables you can write as {{name}}"
+        >
+          Variables{varCount > 0 && <span className="count"> {varCount}</span>}
+        </button>
       </header>
 
       <div className="segment" role="tablist">
@@ -265,6 +310,8 @@ export default function App() {
           onNotify={notify}
           savedKeys={saved.map((s) => savedKey(s.group, s.name))}
           groups={[...new Set(saved.map((s) => s.group).filter((g): g is string => !!g))]}
+          vars={vars}
+          onSetVar={setVar}
         />
       </div>
 
@@ -286,6 +333,8 @@ export default function App() {
           onImport={importSaved}
         />
       )}
+
+      {varsOpen && <VarsDialog vars={vars} onChange={setVars} onClose={() => setVarsOpen(false)} />}
 
       <Toasts items={toasts} />
 

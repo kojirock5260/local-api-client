@@ -16,6 +16,7 @@ import {
   ORIGINS,
 } from "../domain/request";
 import type { ResponseData } from "../domain/response";
+import { leafText, resolveDraft } from "../domain/variables";
 import AuthDialog from "./AuthDialog";
 import BodyText from "./BodyText";
 import CurlDialog from "./CurlDialog";
@@ -23,6 +24,7 @@ import { downloadBlob } from "./download";
 import { formatSize, statusClass } from "./format";
 import JsonTree from "./JsonTree";
 import SaveDialog from "./SaveDialog";
+import VarPickDialog from "./VarPickDialog";
 
 /** {@link RequestView} に渡す値。 */
 type Props = {
@@ -38,6 +40,10 @@ type Props = {
   onNotify: (message: string, kind?: "info" | "success" | "danger") => void;
   savedKeys: string[];
   groups: string[];
+  /** 変数の行。送信と cURL 出力の直前に、`{{name}}` をここから引いて置き換える */
+  vars: HeaderRow[];
+  /** レスポンスから選んだ値を変数に入れる */
+  onSetVar: (name: string, value: string) => void;
 };
 
 /**
@@ -60,6 +66,8 @@ export default function RequestView({
   onNotify,
   savedKeys,
   groups,
+  vars,
+  onSetVar,
   initialResponse,
 }: Props) {
   const { method, origin, path, headers, body, bodyMode, bodyFields } = draft;
@@ -68,6 +76,10 @@ export default function RequestView({
   // 古い保存データの読み込みのどこから来ても、行が実際に送る URL と食い違わないようにするため。
   const params = useMemo(() => reconcileParams(draft.params, path), [draft.params, path]);
   const paramCount = params.filter((p) => p.enabled && (p.key !== "" || p.value !== "")).length;
+
+  // 変数を置き換えた、実際に送る内容。送信と cURL 出力はこちらを使う。
+  // 編集中の Draft には書き戻さないので、画面と保存には `{{name}}` のまま残る。
+  const resolved = useMemo(() => resolveDraft(draft, vars), [draft, vars]);
 
   const [reqTab, setReqTab] = useState<"params" | "headers" | "body">("headers");
   const [resTab, setResTab] = useState<"body" | "response" | "request">("body");
@@ -78,6 +90,9 @@ export default function RequestView({
   const [curlOpen, setCurlOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [resMode, setResMode] = useState<"tree" | "raw">("tree");
+
+  // レスポンスから選ばれて、変数の名前を決めている途中の値。選んでいなければ null。
+  const [pick, setPick] = useState<{ name: string; value: string } | null>(null);
 
   // 受信の途中経過。送信中はここに届いた分が入り、完了すると res に置き換わる。
   // 中断やタイムアウトのあとも残しておき、途中まで届いた内容を見られるようにする。
@@ -109,7 +124,11 @@ export default function RequestView({
           h.key.trim().toLowerCase() === "content-type" &&
           h.value.toLowerCase().includes("json"),
       ));
-  const rawError = rawIsJson ? jsonError(body) : null;
+  // 読めるかどうかは、変数を置き換えたあとの本文で見る。`{"id": {{id}}}` のように、
+  // 書かれたままでは JSON でなくても、送る時点で JSON になっていれば問題ないため。
+  const rawError = rawIsJson ? jsonError(resolved.draft.body) : null;
+  // 整形は書かれたままの本文に対して行うので、こちらはその本文が読めるときだけ使える。
+  const canFormat = rawIsJson && body.trim() !== "" && jsonError(body) === null;
 
   // 切れている本文は保存しない。途中までのファイルを完全なものと取り違えるため。
   const canDownload =
@@ -240,7 +259,7 @@ export default function RequestView({
     setSending(true);
     setSendCount((n) => n + 1);
 
-    const { promise, cancel } = createSend(draft, TIMEOUT_MS, onProgress);
+    const { promise, cancel } = createSend(resolved.draft, TIMEOUT_MS, onProgress);
     cancelRef.current = cancel;
     const outcome = await promise;
     cancelRef.current = null;
@@ -290,13 +309,14 @@ export default function RequestView({
 
   /**
    * 現在の Draft を cURL コマンドにしてコピーする。
+   * 変数は置き換えた値で出す。コピーした先のターミナルでそのまま動くようにするため。
    * URL が不正なら toCurl が例外を投げるので、ここで受けてトーストに出す。
    *
    * @returns コピーが終わると解決する Promise。失敗しても例外は投げない
    */
   async function copyCurl() {
     try {
-      await navigator.clipboard.writeText(toCurl(draft));
+      await navigator.clipboard.writeText(toCurl(resolved.draft));
       onNotify("Copied as cURL");
     } catch (e) {
       onNotify(e instanceof Error ? e.message : "Invalid URL.", "danger");
@@ -696,7 +716,7 @@ export default function RequestView({
                       type="button"
                       className="ghost add"
                       onClick={formatRaw}
-                      disabled={rawError !== null || body.trim() === ""}
+                      disabled={!canFormat}
                       title="Pretty-print the JSON body"
                     >
                       Format
@@ -706,6 +726,13 @@ export default function RequestView({
               </>
             )}
           </>
+        )}
+
+        {/* 送信は止めない。テンプレートの文面のように、変数のつもりでない {{...}} もあり得るため。 */}
+        {resolved.missing.length > 0 && (
+          <span className="note warn">
+            No variable named {resolved.missing.map((n) => `{{${n}}}`).join(", ")}. Sent as written.
+          </span>
         )}
       </section>
 
@@ -837,7 +864,16 @@ export default function RequestView({
                 </div>
                 {resMode === "tree" ? (
                   <div className="resbody">
-                    <JsonTree value={res.json} />
+                    <JsonTree
+                      value={res.json}
+                      onPick={(key, value) =>
+                        setPick({
+                          // 配列の添字は名前の候補にならないので、そのときは空で開く。
+                          name: key !== null && !/^\d+$/.test(key) ? key : "",
+                          value: leafText(value),
+                        })
+                      }
+                    />
                   </div>
                 ) : (
                   <BodyText key={sendCount} text={res.bodyText} />
@@ -921,6 +957,19 @@ export default function RequestView({
             patch({ headers: upsertHeader(headers, "Authorization", value) });
             setAuthOpen(false);
             onNotify("Authorization header set", "success");
+          }}
+        />
+      )}
+
+      {pick && (
+        <VarPickDialog
+          name={pick.name}
+          value={pick.value}
+          names={vars.map((v) => v.key.trim()).filter((n) => n !== "")}
+          onCancel={() => setPick(null)}
+          onApply={(name) => {
+            onSetVar(name, pick.value);
+            setPick(null);
           }}
         />
       )}

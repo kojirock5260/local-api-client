@@ -97,6 +97,12 @@ body {
   letter-spacing: 0.01em;
 }
 
+/* タイトルの右端に置く、変数の一覧を開くボタン。 */
+.varsbtn {
+  margin-left: auto;
+  font-size: 12px;
+}
+
 .scope {
   margin-left: auto;
   font-size: 10px;
@@ -360,6 +366,11 @@ button {
 
 .note.bad {
   color: var(--err);
+}
+
+/* 送信は止めないが、見落としてほしくない知らせ。 */
+.note.warn {
+  color: var(--post);
 }
 
 /* 本文を一部だけ出しているときの案内行。ボタンは折り返さず、文言のほうを折り返す。 */
@@ -695,6 +706,21 @@ textarea.body:focus {
   margin-left: 2px;
 }
 
+/* 葉の値を変数に入れるボタン。普段は隠しておき、行に触れたときとキーボードで来たときだけ出す。
+   display や visibility で消すとキーボードで辿り着けなくなるので、透明にするだけにしてある。 */
+.jpick {
+  opacity: 0;
+  margin-left: 6px;
+  padding: 0 5px;
+  font: inherit;
+  font-size: 10px;
+}
+
+.jleaf:hover .jpick,
+.jpick:focus-visible {
+  opacity: 1;
+}
+
 .jprev {
   color: var(--muted);
   font-size: 11px;
@@ -820,6 +846,12 @@ textarea.body:focus {
 
 .optional {
   opacity: 0.7;
+}
+
+/* 変数に入れる値の見本。長いトークンでもダイアログからはみ出さないよう、途中で折り返す。 */
+.varvalue {
+  font-size: 12px;
+  word-break: break-all;
 }
 
 .trunc {

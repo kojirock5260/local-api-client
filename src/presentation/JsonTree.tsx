@@ -2,18 +2,27 @@ import { useState } from "preact/hooks";
 import { TREE_CHILDREN_LIMIT } from "../domain/preview";
 
 /**
+ * 葉の値が選ばれたときに呼ぶ関数。変数に入れる操作のために使う。
+ *
+ * @param key 選ばれた値のキー名。配列の要素なら添字の文字列、ルートなら null
+ * @param value 選ばれた値。文字列・数値・真偽値・null のいずれか
+ */
+type OnPick = (key: string | null, value: unknown) => void;
+
+/**
  * レスポンスの JSON を、折りたためるツリーで表示する。
  *
  * 外部ライブラリは使わない。この拡張の売りは依存の少なさなので、
  * 表示のためだけに third-party のコードを持ち込まない方針。
  *
  * @param value {@link tryParseJson} が返した値。パース済みであることが前提
+ * @param onPick 渡すと、葉の行に「変数に入れる」ボタンが付く。省略すれば付かない
  * @returns ルートだけを開いた状態のツリー
  */
-export default function JsonTree({ value }: { value: unknown }) {
+export default function JsonTree({ value, onPick }: { value: unknown; onPick?: OnPick }) {
   return (
     <div className="jtree mono">
-      <Node k={null} value={value} depth={0} />
+      <Node k={null} value={value} depth={0} onPick={onPick} />
     </div>
   );
 }
@@ -27,9 +36,20 @@ export default function JsonTree({ value }: { value: unknown }) {
  * @param k このノードのキー名。ルートだけ null（キーを表示しない）
  * @param value このノードが表す値
  * @param depth ルートを 0 とした深さ。最初から開いておくかの判定に使う
+ * @param onPick 葉の値が選ばれたときに呼ぶ関数。子にもそのまま渡す
  * @returns オブジェクトと配列なら開閉できる行、それ以外は 1 行の葉
  */
-function Node({ k, value, depth }: { k: string | null; value: unknown; depth: number }) {
+function Node({
+  k,
+  value,
+  depth,
+  onPick,
+}: {
+  k: string | null;
+  value: unknown;
+  depth: number;
+  onPick?: OnPick;
+}) {
   const isObj = value !== null && typeof value === "object";
 
   // 最初に開いておくのはルートだけ。全部開くとレスポンスが大きいとき画面が埋まる。
@@ -44,6 +64,16 @@ function Node({ k, value, depth }: { k: string | null; value: unknown; depth: nu
       <div className="jleaf">
         {k !== null && <span className="jkey">{k}: </span>}
         <Leaf v={value} />
+        {onPick && (
+          <button
+            type="button"
+            className="ghost jpick"
+            onClick={() => onPick(k, value)}
+            title="Save this value as a variable"
+          >
+            → var
+          </button>
+        )}
       </div>
     );
   }
@@ -86,7 +116,7 @@ function Node({ k, value, depth }: { k: string | null; value: unknown; depth: nu
       {open && (
         <div className="jkids">
           {entries.slice(0, limit).map(([kk, vv]) => (
-            <Node key={kk} k={kk} value={vv} depth={depth + 1} />
+            <Node key={kk} k={kk} value={vv} depth={depth + 1} onPick={onPick} />
           ))}
           {entries.length > limit && (
             <button

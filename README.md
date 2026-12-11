@@ -17,6 +17,7 @@ A minimal REST client for localhost, as a Chrome extension side panel.
 - GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS with custom headers
 - **Params** tab that shows the query in the path as key-value rows; uncheck a row to leave it out without losing it
 - Body as key-value **Fields** (sent as JSON), **Form** (`application/x-www-form-urlencoded`), or **Raw** text
+- **Variables**: write `{{token}}` or `{{port}}` in the path, headers or body, and fill one from a response with a click
 - **Streaming**: the response is shown as it arrives, so SSE and other long-lived responses work
 - **Copy as cURL** and **Paste cURL**: paste a `curl` command from docs or an AI and it becomes the request
 - **Auth** helper for Bearer and Basic, and an opt-in **Send cookies** switch
@@ -68,6 +69,7 @@ Everything for the Chrome Web Store lives in `store/`: `npm run pack` builds and
 ## Notes
 
 - **Params** shows the query exactly as it is written in the path. Nothing is decoded or re-encoded, so `a+b` and `a%20b` stay as they are, and editing one row leaves the others untouched. Typing `&` or `#` in a row (or `=` in a key) writes it to the path percent-encoded, so it cannot split the pair. Unchecked rows are saved with the request but are not part of the URL
+- **Variables** are filled in just before sending and in *Copy as cURL*. The request itself keeps `{{name}}`, so saved requests, history entries and export files hold the placeholder, not the value. The record of what was sent (the *Request* tab of a response, also kept in history) shows the real values. Variables are stored in `chrome.storage.local` and are never exported. A name that is not defined is sent as written, with a note under the request. Values are inserted as they are, without encoding, and are not expanded a second time. The origin cannot contain a variable
 - **Body (Fields)** values keep their JSON type when they parse (`30` → number, `"30"` → string, `true` → boolean), and are sent as plain strings otherwise. `application/json` is added automatically unless you set a Content-Type
 - **Body (Form)** sends the same rows as `application/x-www-form-urlencoded`. Values are sent as strings, and repeated keys are kept
 - **Paste cURL** understands `-X`, `-H`, `-d` / `--data-*`, `--json`, `-u`, `-G`, `-I`, `-b`, `-A` and ignores flags that do not change the request (`-s`, `-k`, `-L`, …). Bodies read from files (`-d @file`) and multipart (`-F`) are dropped with a warning. Anything not on localhost / 127.0.0.1 is rejected. You can also paste a command straight into the path field

@@ -12,7 +12,7 @@
  *   POST   /users            JSON かフォームを受けて 201 で返す。name が無ければ 400
  *   PATCH  /users/:id        一部更新
  *   DELETE /users/:id        204
- *   POST   /login            Cookie（session）を発行する
+ *   POST   /login            Cookie（session）を発行し、/secret 用のトークンも返す
  *   GET    /me               Cookie が無いと 401。Send cookies の確認用
  *   GET    /secret           Authorization: Bearer demo-token が無いと 401
  *   ANY    /echo             メソッド・ヘッダー・本文をそのまま返す
@@ -100,7 +100,7 @@ const ENDPOINTS = [
   [
     "POST",
     "/login",
-    "Sets a session cookie",
+    "Sets a session cookie and returns the token for /secret",
     "curl -X POST http://localhost:PORT/login -c jar.txt",
   ],
   [
@@ -329,7 +329,13 @@ export function start({ port = DEFAULT_PORT, quiet = false } = {}) {
         send(
           res,
           200,
-          { ok: true, user: users[0], note: "Cookie set. Turn on Send cookies, then GET /me." },
+          {
+            ok: true,
+            // 変数に入れて /secret の Authorization に使う流れを試せるよう、トークンも返す。
+            token: TOKEN,
+            user: users[0],
+            note: "Cookie set. Turn on Send cookies, then GET /me.",
+          },
           { "Set-Cookie": `session=${SESSION}; Path=/; SameSite=Lax; HttpOnly` },
         );
         return;

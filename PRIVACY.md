@@ -2,7 +2,7 @@
 
 **Local API Client** (the "extension")
 
-Last updated: 2026-09-17
+Last updated: 2026-12-12
 
 ## Summary
 
@@ -11,14 +11,15 @@ Everything you type stays on your machine.
 
 ## What is stored, and where
 
-The extension stores three things in `chrome.storage.local`, which lives on your
+The extension stores four things in `chrome.storage.local`, which lives on your
 own device:
 
 | Key | Contents |
 |---|---|
-| `editor` | The request you are currently editing (method, URL, headers, body, and whether to send cookies) |
+| `editor` | The request you are currently editing (method, URL, query rows, headers, body, and whether to send cookies) |
 | `history` | Up to 30 past requests, together with their responses |
 | `saved` | Up to 30 requests you explicitly saved, with names and groups |
+| `vars` | The variables you defined (names and values), which may include tokens you put there |
 
 Response bodies kept in history are capped at 30 KB; anything longer is truncated.
 

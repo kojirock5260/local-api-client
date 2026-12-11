@@ -6,8 +6,9 @@
 //
 // buildUrl を触るときは、このファイルが通ることを必ず確認すること。
 import { describe, expect, it } from "vitest";
-import { ORIGINS } from "../../src/domain/request";
+import { emptyDraft, ORIGINS } from "../../src/domain/request";
 import { buildUrl } from "../../src/domain/url";
+import { resolveDraft } from "../../src/domain/variables";
 
 /** 許可されているホスト名。これ以外が出てきたら防御が破れている。 */
 const ALLOWED = ["localhost", "127.0.0.1"];
@@ -90,4 +91,31 @@ describe("buildUrl は外部ホストへ出さない", () => {
       expect(ALLOWED).toContain(host);
     });
   }
+});
+
+// 変数の値はパスに差し込まれる。差し込んだあとの文字列も buildUrl を通るので、
+// 値に何を入れても外へは向けられないはず、という点をここで確かめる。
+describe("変数を差し込んでも外部ホストへ出さない", () => {
+  const TEMPLATES = ["{{x}}", ":{{x}}", ":3000{{x}}", ":3000/{{x}}", "/a?b={{x}}"];
+  for (const template of TEMPLATES) {
+    for (const value of MALICIOUS_PATHS) {
+      it(`${JSON.stringify(template)} に ${JSON.stringify(value)}`, () => {
+        const vars = [{ id: "1", key: "x", value, enabled: true }];
+        const { draft } = resolveDraft({ ...emptyDraft(), path: template }, vars);
+        let host: string;
+        try {
+          host = buildUrl(draft.origin, draft.path).hostname;
+        } catch {
+          return; // 弾かれたので問題なし
+        }
+        expect(ALLOWED).toContain(host);
+      });
+    }
+  }
+
+  it("オリジンには差し込まない", () => {
+    const vars = [{ id: "1", key: "x", value: "evil.com", enabled: true }];
+    const { draft } = resolveDraft({ ...emptyDraft(), origin: "http://{{x}}" }, vars);
+    expect(draft.origin).toBe("http://{{x}}");
+  });
 });
