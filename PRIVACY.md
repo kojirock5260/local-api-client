@@ -11,7 +11,7 @@ Everything you type stays on your machine.
 
 ## What is stored, and where
 
-The extension stores four things in `chrome.storage.local`, which lives on your
+The extension stores five things in `chrome.storage.local`, which lives on your
 own device:
 
 | Key | Contents |
@@ -20,6 +20,7 @@ own device:
 | `history` | Up to 30 past requests, together with their responses |
 | `saved` | Up to 200 requests you explicitly saved, with names and groups |
 | `vars` | The variables you defined (names and values), which may include tokens you put there |
+| `api` | The location of the OpenAPI document you loaded in the API tab, and the list of endpoints read from it |
 
 Response bodies kept in history are capped at 30 KB; anything longer is truncated.
 
@@ -31,7 +32,9 @@ Uninstalling the extension removes this data along with it.
 
 ## What is sent over the network
 
-Only the HTTP requests you build and send yourself.
+Only the HTTP requests you build and send yourself, and the request for an OpenAPI
+document that the API tab makes when you press **Load** or **Reload**. That request is
+never made on its own, carries no cookies, and goes through the same check as any other.
 
 Before a request is sent, its destination is parsed and rejected unless the host
 is `localhost` or `127.0.0.1`. Chrome enforces the same limit independently: the

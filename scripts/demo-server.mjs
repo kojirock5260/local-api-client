@@ -21,6 +21,7 @@
  *   GET    /big              約 2MB の JSON。truncated 表示の確認用。?n=5000 で件数を減らせる（切られない大きさのツリーと検索の確認用）
  *   GET    /stall            最初の 1 行だけ送って止まる。Cancel と無通信タイムアウトの確認用
  *   GET    /error            500 と application/problem+json
+ *   GET    /openapi.json     この API の OpenAPI 仕様。API タブの確認用
  *
  * CORS を開けてあるので、`npm run dev` のページからも叩ける。
  * データはメモリ上だけで、再起動すると元に戻る。
@@ -81,6 +82,188 @@ function seedUsers() {
 }
 
 /** `GET /` に出す一覧。左からメソッド、パス、説明、curl の例。 */
+/**
+ * この API の OpenAPI 仕様。拡張の API タブに `:PORT/openapi.json` と入れて読み込む。
+ *
+ * 拡張側の読み取りをひととおり試せるよう、パスのパラメータ、必須と任意のクエリ、
+ * JSON とフォームのボディ、Bearer の認証、deprecated、タグなしを 1 つずつ含めてある。
+ *
+ * @returns OpenAPI 3.0 の文書
+ */
+function openApiDoc() {
+  const id = {
+    name: "id",
+    in: "path",
+    required: true,
+    schema: { type: "integer" },
+    example: 1,
+  };
+  const user = { $ref: "#/components/schemas/User" };
+  return {
+    openapi: "3.0.3",
+    info: { title: "Local API Client demo", version: "1.1.0" },
+    servers: [{ url: "/" }],
+    tags: [{ name: "users" }, { name: "auth" }, { name: "tools" }],
+    paths: {
+      "/users": {
+        get: { tags: ["users"], summary: "List users", responses: { 200: { description: "OK" } } },
+        post: {
+          tags: ["users"],
+          summary: "Create a user. 400 without name",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/NewUser" } } },
+          },
+          responses: { 201: { description: "Created" } },
+        },
+      },
+      "/users/{id}": {
+        parameters: [id],
+        get: {
+          tags: ["users"],
+          summary: "One user, 404 when missing",
+          responses: {
+            200: { description: "OK", content: { "application/json": { schema: user } } },
+          },
+        },
+        patch: {
+          tags: ["users"],
+          summary: "Partial update",
+          requestBody: {
+            content: { "application/json": { schema: user, example: { active: false } } },
+          },
+          responses: { 200: { description: "OK" } },
+        },
+        put: {
+          tags: ["users"],
+          summary: "Same as PATCH. Kept for old clients",
+          deprecated: true,
+          requestBody: {
+            content: { "application/json": { schema: user, example: { active: false } } },
+          },
+          responses: { 200: { description: "OK" } },
+        },
+        delete: {
+          tags: ["users"],
+          summary: "Delete, returns 204",
+          responses: { 204: { description: "No Content" } },
+        },
+      },
+      "/login": {
+        post: {
+          tags: ["auth"],
+          summary: "Sets a session cookie and returns the token for /secret",
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/me": {
+        get: {
+          tags: ["auth"],
+          summary: "401 without the cookie. Try Send cookies",
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/secret": {
+        get: {
+          tags: ["auth"],
+          summary: "401 without the Bearer token",
+          security: [{ bearer: [] }],
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/echo": {
+        get: {
+          tags: ["tools"],
+          summary: "Echoes method, headers and query",
+          parameters: [
+            { name: "x", in: "query", required: true, schema: { type: "integer" }, example: 1 },
+            { name: "verbose", in: "query", schema: { type: "boolean", default: true } },
+            { name: "X-Trace", in: "header", schema: { type: "string" }, example: "demo" },
+          ],
+          responses: { 200: { description: "OK" } },
+        },
+        put: {
+          tags: ["tools"],
+          summary: "Echoes a form body",
+          requestBody: {
+            content: {
+              "application/x-www-form-urlencoded": {
+                schema: {
+                  type: "object",
+                  required: ["a"],
+                  properties: {
+                    a: { type: "string", example: "1" },
+                    b: { type: "string", example: "2" },
+                  },
+                },
+              },
+            },
+          },
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/big": {
+        get: {
+          tags: ["tools"],
+          summary: "About 2 MB of JSON",
+          parameters: [
+            {
+              name: "n",
+              in: "query",
+              description: "Number of items",
+              schema: { type: "integer", example: 5000 },
+            },
+          ],
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/events": {
+        get: {
+          tags: ["tools"],
+          summary: "Server-sent events, 10 over 4 seconds",
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/slow": {
+        get: {
+          tags: ["tools"],
+          summary: "Answers after 3 seconds",
+          responses: { 200: { description: "OK" } },
+        },
+      },
+      "/error": {
+        get: {
+          summary: "500 with application/problem+json",
+          responses: { 500: { description: "Error" } },
+        },
+      },
+    },
+    components: {
+      securitySchemes: { bearer: { type: "http", scheme: "bearer" } },
+      schemas: {
+        NewUser: {
+          type: "object",
+          required: ["name"],
+          properties: {
+            name: { type: "string", example: "Takahashi Mei" },
+            email: { type: "string", format: "email", example: "mei@example.com" },
+          },
+        },
+        User: {
+          type: "object",
+          properties: {
+            id: { type: "integer", readOnly: true },
+            name: { type: "string" },
+            email: { type: "string" },
+            active: { type: "boolean" },
+            roles: { type: "array", items: { type: "string" } },
+          },
+        },
+      },
+    },
+  };
+}
+
 const ENDPOINTS = [
   ["GET", "/users", "List users", "curl http://localhost:PORT/users"],
   ["GET", "/users/1", "One user, 404 when missing", "curl http://localhost:PORT/users/1"],
@@ -141,6 +324,12 @@ const ENDPOINTS = [
     "curl -N --max-time 5 http://localhost:PORT/stall",
   ],
   ["GET", "/error", "500 with application/problem+json", "curl -i http://localhost:PORT/error"],
+  [
+    "GET",
+    "/openapi.json",
+    "OpenAPI document of this server. Load it in the API tab",
+    "curl http://localhost:PORT/openapi.json",
+  ],
 ];
 
 /**
@@ -262,6 +451,11 @@ export function start({ port = DEFAULT_PORT, quiet = false } = {}) {
       if (path === "/" && method === "GET") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(indexHtml(port));
+        return;
+      }
+
+      if (path === "/openapi.json" && method === "GET") {
+        send(res, 200, openApiDoc());
         return;
       }
 

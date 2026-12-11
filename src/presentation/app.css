@@ -1052,3 +1052,52 @@ textarea.body:focus {
   background: #ffab2e;
   color: #1b1d22;
 }
+
+/* ==== v1.1: API tab ==== */
+
+/* 場所の入力行のボタン。入力欄と高さをそろえるため、.btn の下余白を消す。 */
+.specbtn {
+  flex: none;
+  margin-bottom: 0;
+}
+
+.apihead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 2px 0;
+}
+
+/* 件数と時刻は折り返さない。狭いときはタイトルのほうを省略する。 */
+.apihead .note,
+.apihead .meta {
+  flex: none;
+  white-space: nowrap;
+}
+
+.apifilter {
+  flex: none;
+  margin: 2px 0;
+}
+
+/* メソッドとパスを 1 行目に、説明を 2 行目のパスの下に置く。 */
+.apiitem {
+  grid-template-columns: 52px 1fr;
+  row-gap: 0;
+  padding: 4px 6px;
+}
+
+.isummary {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 仕様で deprecated とされているもの。 */
+.gone {
+  text-decoration: line-through;
+  color: var(--muted);
+}

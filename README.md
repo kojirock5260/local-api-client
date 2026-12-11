@@ -18,6 +18,7 @@ A minimal REST client for localhost, as a Chrome extension side panel.
 - **Params** tab that shows the query in the path as key-value rows; uncheck a row to leave it out without losing it
 - Body as key-value **Fields** (sent as JSON), **Form** (`application/x-www-form-urlencoded`), or **Raw** text
 - **Variables**: write `{{token}}` or `{{port}}` in the path, headers or body, and fill one from a response with a click
+- **API tab**: load your server's OpenAPI document and click an endpoint to fill in the request
 - **Streaming**: the response is shown as it arrives, so SSE and other long-lived responses work
 - **Find in body**: search the whole response, including the parts not on screen, with a match count and previous / next
 - **Copy as cURL** and **Paste cURL**: paste a `curl` command from docs or an AI and it becomes the request
@@ -42,7 +43,7 @@ Website: https://kojirock5260.github.io/local-api-client/
 npm run demo
 ```
 
-This starts a small API on http://localhost:3000 with no extra dependencies: users you can list, create and delete, a login that sets a cookie, a route that needs a Bearer token, a server-sent event stream, a slow route, a 2 MB body and a 500. Open http://localhost:3000 in a tab for the list with curl examples. In the extension, pick `http://localhost` and type `:3000/users`.
+This starts a small API on http://localhost:3000 with no extra dependencies: users you can list, create and delete, a login that sets a cookie, a route that needs a Bearer token, a server-sent event stream, a slow route, a 2 MB body, a 500 and an OpenAPI document at `/openapi.json` for the API tab. Open http://localhost:3000 in a tab for the list with curl examples. In the extension, pick `http://localhost` and type `:3000/users`.
 
 ## Development
 
@@ -71,6 +72,7 @@ Everything for the Chrome Web Store lives in `store/`: `npm run pack` builds and
 
 - **Params** shows the query exactly as it is written in the path. Nothing is decoded or re-encoded, so `a+b` and `a%20b` stay as they are, and editing one row leaves the others untouched. Typing `&` or `#` in a row (or `=` in a key) writes it to the path percent-encoded, so it cannot split the pair. Unchecked rows are saved with the request but are not part of the URL
 - **Variables** are filled in just before sending and in *Copy as cURL*. The request itself keeps `{{name}}`, so saved requests, history entries and export files hold the placeholder, not the value. The record of what was sent (the *Request* tab of a response, also kept in history) shows the real values. Variables are stored in `chrome.storage.local` and are never exported. A name that is not defined is sent as written, with a note under the request. Values are inserted as they are, without encoding, and are not expanded a second time. The origin cannot contain a variable
+- **API tab** reads an OpenAPI 3.0 / 3.1 or Swagger 2.0 document in JSON from the localhost address you enter. It fetches only when you press *Load* or *Reload*, and keeps the list in `chrome.storage.local`, so reopening the panel does not fetch again. Clicking an endpoint fills the editor and sends nothing. Path parameters become variables (`/users/{id}` is loaded as `/users/{{id}}`), required query parameters go into the path and optional ones become unchecked rows, a JSON body is filled in from the example or the schema, and a Bearer scheme becomes `Authorization: Bearer {{token}}`. Requests go to the origin and port the document was loaded from; `servers` contributes only its path. YAML, references to other files and multipart bodies are not supported. At most 500 endpoints are listed
 - **Body (Fields)** values keep their JSON type when they parse (`30` → number, `"30"` → string, `true` → boolean), and are sent as plain strings otherwise. `application/json` is added automatically unless you set a Content-Type
 - **Body (Form)** sends the same rows as `application/x-www-form-urlencoded`. Values are sent as strings, and repeated keys are kept
 - **Paste cURL** understands `-X`, `-H`, `-d` / `--data-*`, `--json`, `-u`, `-G`, `-I`, `-b`, `-A` and ignores flags that do not change the request (`-s`, `-k`, `-L`, …). Bodies read from files (`-d @file`) and multipart (`-F`) are dropped with a warning. Anything not on localhost / 127.0.0.1 is rejected. You can also paste a command straight into the path field

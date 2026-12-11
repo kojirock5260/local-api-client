@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { load, save } from "../application/storage";
+import { type ApiState, emptyApi, normalizeApi } from "../domain/apiState";
 import {
   fromStoredResponse,
   type HistoryEntry,
@@ -23,6 +24,7 @@ import {
 } from "../domain/saved";
 import { mergeSaved, parseSavedFile } from "../domain/savedFile";
 import { setVariable, toLookup } from "../domain/variables";
+import ApiView from "./ApiView";
 import HistoryView from "./HistoryView";
 import RequestView from "./RequestView";
 import SavedView from "./SavedView";
@@ -30,7 +32,7 @@ import Toasts, { type ToastItem, type ToastKind } from "./Toast";
 import VarsDialog from "./VarsDialog";
 
 /** 上部のタブで切り替わる画面。 */
-type View = "request" | "history" | "saved";
+type View = "request" | "history" | "saved" | "api";
 
 /**
  * 画面全体の入れ物。
@@ -51,6 +53,10 @@ export default function App() {
   // 保存リクエストのエクスポートには含めない。トークンのような値が入るため。
   const [vars, setVars] = useState<HeaderRow[]>(() => [newHeader()]);
   const [varsOpen, setVarsOpen] = useState(false);
+
+  // API タブの内容。仕様の場所と、読み込んだエンドポイントの一覧。
+  // 一覧まで保存するのは、パネルを開き直すたびに仕様を取りに行かずに済ませるため。
+  const [api, setApi] = useState<ApiState>(emptyApi);
 
   // 履歴や保存から読み込むたびに増やす値。RequestView の key に渡している。
   // key が変わると作り直されるので、前に表示していたレスポンスが消える。
@@ -113,17 +119,19 @@ export default function App() {
   // Draft だけ normalizeDraft を通すのは、古い形式で保存されている可能性があるため。
   useEffect(() => {
     (async () => {
-      const [d, h, s, v] = await Promise.all([
+      const [d, h, s, v, a] = await Promise.all([
         load<Draft>("editor", emptyDraft()),
         load<HistoryEntry[]>("history", []),
         load<SavedRequest[]>("saved", []),
         load<HeaderRow[]>("vars", []),
+        load<unknown>("api", null),
       ]);
       setDraft(normalizeDraft(d));
       setHistory(h);
       setSaved(s);
       // 一覧が空でも入力を始められるよう、空行 1 つは必ず置く。
       setVars(Array.isArray(v) && v.length > 0 ? v : [newHeader()]);
+      setApi(normalizeApi(a));
       setReady(true);
     })();
   }, []);
@@ -152,6 +160,13 @@ export default function App() {
     const t = setTimeout(() => persist("vars", vars), 300);
     return () => clearTimeout(t);
   }, [vars, ready]);
+
+  // 仕様の場所も入力のたびに変わるので、同じく少し待ってから書く。
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => persist("api", api), 300);
+    return () => clearTimeout(t);
+  }, [api, ready]);
 
   /**
    * 送信が終わるたびに呼ばれ、履歴に 1 件足す。
@@ -317,6 +332,16 @@ export default function App() {
         >
           Saved{saved.length > 0 && <span className="count"> {saved.length}</span>}
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "api"}
+          className={view === "api" ? "seg active" : "seg"}
+          onClick={() => setView("api")}
+          title="Endpoints from an OpenAPI document"
+        >
+          API
+        </button>
       </div>
 
       {/* Request 画面だけは、隠すときも display: none にしてマウントしたままにする。アンマウントすると送信中のリクエストと表示中のレスポンスが消えてしまい、送信のあいだに History を覗くといった使い方ができなくなるため。 */}
@@ -354,6 +379,8 @@ export default function App() {
           onImport={importSaved}
         />
       )}
+
+      {view === "api" && <ApiView api={api} onChange={setApi} onLoad={loadIntoEditor} />}
 
       {varsOpen && <VarsDialog vars={vars} onChange={setVars} onClose={() => setVarsOpen(false)} />}
 

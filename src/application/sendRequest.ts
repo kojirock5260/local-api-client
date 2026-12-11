@@ -248,7 +248,7 @@ async function run(
  * @returns 読めたチャンク。終端なら `done` が true
  * @throws 中断されたとき。理由は signal に載っているものをそのまま投げる
  */
-function readChunk<T>(
+export function readChunk<T>(
   reader: ReadableStreamDefaultReader<T>,
   signal: AbortSignal,
 ): Promise<ReadableStreamReadResult<T>> {
