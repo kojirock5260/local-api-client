@@ -4,12 +4,16 @@ Send requests to the server you are developing without leaving the tab: pick a m
 
 WHAT IT DOES
 • GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS with custom headers
+• Query parameters as rows, kept in sync with the path. Switch one off without deleting it
 • Body as key-value fields (sent as JSON), a form post (x-www-form-urlencoded) or raw text
 • Responses stream in as they arrive, so server-sent events and long responses just work. Cancel keeps what you already got
 • JSON tree and raw views, response headers, and a copy of exactly what was sent
+• Find in the response body. It searches the whole body, including the parts that are not on screen
 • Paste a curl command from docs, DevTools or an AI and it becomes the request. Copy any request back out as curl
+• Load your server's OpenAPI document (JSON) and click an endpoint to fill in the request
+• Variables: write {{token}} in the path, headers or body. A value in a response becomes a variable in one click
 • Bearer and Basic auth in one click, and an opt-in switch to send the cookies Chrome holds for localhost
-• History of the last 30 requests with their responses, saved requests in groups, export and import as a JSON file
+• History of the last 30 requests with their responses, up to 200 saved requests in groups, export and import as a JSON file
 • Cmd/Ctrl+Enter sends from anywhere in the panel. Download saves a response body exactly as received
 
 WHY LOCALHOST ONLY

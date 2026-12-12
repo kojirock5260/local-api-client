@@ -49,12 +49,15 @@
   <section>
     <h2>できること</h2>
     <div class="grid">
-      <div class="card"><h3>どのメソッドでも、どのヘッダーでも</h3><p>GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS。ヘッダーは行ごとにオン・オフできます。</p></div>
+      <div class="card"><h3>どのメソッドでも、どのヘッダーでも</h3><p>GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS。ヘッダーとクエリパラメータは行ごとにオン・オフできます。</p></div>
       <div class="card"><h3>本文は Fields、Form、Raw</h3><p>キーと値の行を JSON かフォームとして送る。生テキストを貼って一クリックで整形もできます。</p></div>
       <div class="card"><h3>ストリーミング表示</h3><p>届いた分から順に表示するので、SSE や長い応答もそのまま。Cancel しても途中までの内容は残ります。</p></div>
       <div class="card"><h3>curl を貼るだけ</h3><p>ドキュメントや DevTools、AI の出力から。メソッド・ヘッダー・本文が埋まります。逆向きの curl コピーも。</p></div>
+      <div class="card"><h3>OpenAPI の仕様から始める</h3><p>サーバーが出している JSON を読み込んで、エンドポイントを選ぶだけ。パス・クエリ・ヘッダー・本文が埋まります。</p></div>
+      <div class="card"><h3>変数</h3><p>パス・ヘッダー・本文に <code>{{token}}</code> と書けます。レスポンスの値は一クリックで変数にできます。</p></div>
+      <div class="card"><h3>レスポンス内の検索</h3><p>画面に出ていない部分も含めて、本文の全体を探します。閉じている枝は、見つかった場所まで開きます。</p></div>
       <div class="card"><h3>認証と Cookie</h3><p>Bearer / Basic は一クリック。Chrome が持つ localhost の Cookie は、オンにしたときだけ送ります。</p></div>
-      <div class="card"><h3>履歴と保存</h3><p>直近 30 件をレスポンスごと。保存はグループ分けでき、JSON で書き出しと取り込みができます。</p></div>
+      <div class="card"><h3>履歴と保存</h3><p>直近 30 件をレスポンスごと。保存は 200 件までグループ分けでき、JSON で書き出しと取り込みができます。</p></div>
     </div>
   </section>
 
@@ -78,7 +81,7 @@
     <p>拡張を入れて、適当なローカルサーバーを立てて、送るだけです。</p>
 <pre><code>python3 -m http.server 3000
 # パネル側: GET  http://localhost  :3000/</code></pre>
-    <p>リポジトリには、ユーザー一覧、Cookie を発行するログイン、Bearer が要る経路、SSE のストリームを持つデモ API も入っています: <code>npm run demo</code></p>
+    <p>リポジトリには、ユーザー一覧、Cookie を発行するログイン、Bearer が要る経路、SSE のストリーム、OpenAPI の仕様を持つデモ API も入っています: <code>npm run demo</code></p>
   </section>
 
   <footer>

@@ -12,7 +12,7 @@
  * 通らないが、見た目は同じ。
  *
  * 出力（言語ごと）:
- *   01-tree.png … 05-saved.png     1280x800 のスクリーンショット
+ *   01-tree.png … 05-stream.png    1280x800 のスクリーンショット
  *   promo-small-440x280.png        小さいプロモタイル
  *   promo-marquee-1400x560.png     マーキー用タイル
  *   docs/screenshot.png            README の先頭画像（英語版を作るときだけ）
@@ -25,9 +25,15 @@ import { start as startDemo } from "./demo-server.mjs";
 
 const API_PORT = Number(process.env.DEMO_PORT) || 3000;
 const VITE_PORT = 5177;
-/** パネルの CSS ピクセル。台紙には 1.5 倍で載せる。 */
-const PANEL = { width: 420, height: 500 };
-const SHOT_WIDTH = 630;
+/**
+ * パネルの CSS ピクセル。台紙には 1.25 倍で載せる。
+ *
+ * 1.0 のころは 500px の高さを 1.5 倍で載せていた。Params タブと検索欄が入って
+ * リクエスト側が縦に伸び、500px ではレスポンスのツリーがほとんど写らなくなったので、
+ * 高さを増やして倍率を下げた。
+ */
+const PANEL = { width: 420, height: 600 };
+const SHOT_WIDTH = 525;
 /** README 用の 1 枚はツリーが全部見えるよう縦長に撮る。 */
 const README_PANEL = { width: 420, height: 720 };
 const OUT = resolve("store");
@@ -50,21 +56,21 @@ const TEXT = {
         "Talk to localhost without leaving the tab",
         "Build a request, send it, read the response as a tree. Only localhost and 127.0.0.1 are allowed, and nothing is sent anywhere else.",
       ],
-      "02-stream": [
-        "Responses stream in as they arrive",
-        "Server-sent events and long responses show up line by line. Cancel keeps what you already got.",
+      "02-api": [
+        "Start from your OpenAPI document",
+        "Load the JSON your server already serves and click an endpoint. Path, query, headers and body are filled in. Nothing is sent until you press Send.",
       ],
-      "03-curl": [
+      "03-vars": [
+        "Variables for tokens and ids",
+        "Write {{token}} in the path, headers or body. A value in a response becomes a variable in one click, and stays out of saved requests and export files.",
+      ],
+      "04-curl": [
         "Paste a curl command, get a request",
         "From docs, DevTools or an AI. Method, headers and body are filled in. Copy as cURL works the other way.",
       ],
-      "04-body": [
-        "Fields, form or raw body",
-        "Key-value rows are sent as JSON or a form post. Bearer or Basic auth in one click. Cookies only when you turn them on.",
-      ],
-      "05-saved": [
-        "History and saved requests, on your machine",
-        "The last 30 requests with their responses. Save requests into groups, export and import them as JSON. Stored in chrome.storage.local only.",
+      "05-stream": [
+        "Responses stream in as they arrive",
+        "Server-sent events and long responses show up line by line. Cancel keeps what you already got.",
       ],
     },
   },
@@ -77,21 +83,21 @@ const TEXT = {
         "タブを離れずに localhost を叩く",
         "リクエストを組んで送り、レスポンスをツリーで読む。宛先は localhost と 127.0.0.1 だけで、外部にはなにも送らない。",
       ],
-      "02-stream": [
-        "レスポンスは届いた分から表示",
-        "SSE や長い応答も一行ずつ見える。Cancel しても、途中まで届いた内容は残る。",
+      "02-api": [
+        "OpenAPI の仕様から始める",
+        "サーバーが出している JSON を読み込んで、エンドポイントを選ぶだけ。パス・クエリ・ヘッダー・本文が埋まる。Send を押すまでは何も送らない。",
       ],
-      "03-curl": [
+      "03-vars": [
+        "トークンや ID は変数に",
+        "パス・ヘッダー・本文に {{token}} と書ける。レスポンスの値は一クリックで変数になり、保存リクエストや書き出したファイルには残らない。",
+      ],
+      "04-curl": [
         "curl を貼ればリクエストになる",
         "ドキュメント、DevTools、AI の出力から。メソッド・ヘッダー・本文が埋まる。逆向きの cURL コピーもある。",
       ],
-      "04-body": [
-        "本文は Fields、Form、Raw",
-        "キーと値の行を JSON かフォームとして送る。Bearer / Basic のヘッダーは一クリック。Cookie はオンにしたときだけ。",
-      ],
-      "05-saved": [
-        "履歴と保存は自分のマシンの中",
-        "直近 30 件をレスポンスごと残す。保存はグループ分けでき、JSON で書き出しと取り込みができる。置き場所は chrome.storage.local だけ。",
+      "05-stream": [
+        "レスポンスは届いた分から表示",
+        "SSE や長い応答も一行ずつ見える。Cancel しても、途中まで届いた内容は残る。",
       ],
     },
   },
@@ -207,16 +213,33 @@ const SCENARIOS = [
     },
   },
   {
-    file: "02-stream",
-    editor: draft({ path: `:${API_PORT}/events` }),
+    file: "02-api",
+    editor: draft(),
     run: async (page) => {
-      await page.getByRole("button", { name: /^Send/ }).click();
-      // 10 件のうち 3 件ほど届いた、受信中の状態を撮る。
-      await page.waitForTimeout(1350);
+      await page.getByRole("tab", { name: "API" }).click();
+      // 保存済みの一覧を仕込まず、実際にデモ API の仕様を読み込む。画面と実装がずれないようにするため。
+      await page
+        .getByLabel("Port and path of the OpenAPI document")
+        .fill(`:${API_PORT}/openapi.json`);
+      await page.getByRole("button", { name: "Load" }).click();
+      await page.locator(".apiitem").first().waitFor();
+      await page.waitForTimeout(200);
     },
   },
   {
-    file: "03-curl",
+    file: "03-vars",
+    // パスとヘッダーの両方に変数を書き、差し込まれて 200 が返るところまでを 1 枚に収める。
+    editor: draft({
+      path: `:${API_PORT}/users/{{id}}`,
+      headers: [row("Authorization", "Bearer {{token}}")],
+    }),
+    vars: [row("token", "demo-token"), row("id", "1")],
+    run: async (page) => {
+      await send(page);
+    },
+  },
+  {
+    file: "04-curl",
     editor: draft(),
     run: async (page) => {
       await page.getByRole("button", { name: "Paste" }).click();
@@ -224,24 +247,12 @@ const SCENARIOS = [
     },
   },
   {
-    file: "04-body",
-    editor: draft({
-      method: "POST",
-      headers: [row("Authorization", "Bearer demo-token")],
-      // 3 行にするとレスポンスが画面から出てしまうので 2 行に留める。
-      bodyFields: [row("name", '"Takahashi Mei"'), row("email", '"mei@example.com"')],
-    }),
+    file: "05-stream",
+    editor: draft({ path: `:${API_PORT}/events` }),
     run: async (page) => {
-      await page.getByRole("tab", { name: "Body" }).click();
-      await send(page);
-    },
-  },
-  {
-    file: "05-saved",
-    editor: draft(),
-    run: async (page) => {
-      await page.getByRole("tab", { name: /^Saved/ }).click();
-      await page.waitForTimeout(200);
+      await page.getByRole("button", { name: /^Send/ }).click();
+      // 10 件のうち 3 件ほど届いた、受信中の状態を撮る。
+      await page.waitForTimeout(1350);
     },
   },
 ];
@@ -321,7 +332,7 @@ function tileHtml(lang, width, height, iconB64) {
 /**
  * パネルを開き、データを仕込み、シナリオを実行して撮る。
  *
- * @param {{ editor: object, run: (page: import("playwright-core").Page) => Promise<void> }} sc
+ * @param {{ editor: object, vars?: object[], run: (page: import("playwright-core").Page) => Promise<void> }} sc
  * @param {{ width: number, height: number }} size パネルの CSS ピクセル
  * @returns {Promise<Buffer>} 2 倍解像度の PNG
  */
@@ -336,8 +347,9 @@ async function capture(sc, size) {
       localStorage.setItem("editor", JSON.stringify(seed.editor));
       localStorage.setItem("history", JSON.stringify(seed.history));
       localStorage.setItem("saved", JSON.stringify(seed.saved));
+      localStorage.setItem("vars", JSON.stringify(seed.vars));
     },
-    { editor: sc.editor, history, saved },
+    { editor: sc.editor, history, saved, vars: sc.vars ?? [] },
   );
   const page = await ctx.newPage();
   await page.goto(`http://localhost:${VITE_PORT}/sidepanel.html`);
