@@ -1,5 +1,5 @@
 import type { Dispatch, StateUpdater } from "preact/hooks";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { createSend, type Progress, TIMEOUT_MS } from "../application/sendRequest";
 import { upsertHeader } from "../domain/auth";
 import { fromCurl, toCurl } from "../domain/curl";
@@ -111,6 +111,10 @@ export default function RequestView({
   const [hit, setHit] = useState(0);
   const [findSeq, setFindSeq] = useState(0);
   const findRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // 検索欄へ移る合図。増やすたびに、描画が済んでから検索欄にフォーカスを入れる。
+  // その場で入れないのは、Response や Request のタブを見ているあいだは検索欄がまだ無いため。
+  const [findFocus, setFindFocus] = useState(0);
 
   // 探す対象は、いま見えている表示に合わせる。ツリーならキーと値、それ以外は本文の文字列。
   // 本文は画面に出している部分だけでなく、受け取った全体から探す。
@@ -127,6 +131,35 @@ export default function RequestView({
   const findCapped = inTree ? (treeMatches?.capped ?? false) : (textMatches?.capped ?? false);
   // 一致が減って番号が外れたときは、最後の一致に寄せる。
   const findAt = findCount === 0 ? 0 : Math.min(hit, findCount - 1);
+  // 探せる本文があるか。無いときは検索欄も出していない。
+  const canFind = res !== null && (res.json !== undefined || res.bodyText !== "");
+
+  // Cmd/Ctrl+F で検索欄へ移す。ブラウザのページ内検索はサイドパネルの中身を探せないので、
+  // 同じキーで本文を探せるほうが役に立つ。
+  //
+  // document で拾うのは、フォーカスが入力欄やボタンに無いとき（本文をクリックした直後など）、
+  // キーは body から始まって、この画面の要素を通らないため。
+  useEffect(() => {
+    if (!canFind) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isFindShortcut(e)) return;
+      // History などのタブを見ているあいだ、この画面は display: none で隠れている。
+      if (rootRef.current === null || rootRef.current.offsetParent === null) return;
+      // ダイアログが開いているあいだは、その後ろにある検索欄へフォーカスを移さない。
+      if (document.querySelector(".overlay") !== null) return;
+      e.preventDefault();
+      setResTab("body");
+      setFindFocus((n) => n + 1);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [canFind]);
+
+  useEffect(() => {
+    if (findFocus === 0) return;
+    findRef.current?.focus();
+    findRef.current?.select();
+  }, [findFocus]);
 
   // 途中経過の間引き用。チャンクごとに描画すると細かい応答で固まるので、
   // 最新の値だけ ref に控えておき、100ms に 1 回まとめて state に流す。
@@ -447,20 +480,13 @@ export default function RequestView({
     // biome-ignore lint/a11y/noStaticElementInteractions: 中の入力欄からバブルしてくるキー操作を 1 か所で拾うだけで、この div 自体は操作対象ではない
     <div
       className="reqview"
+      ref={rootRef}
       onKeyDown={(e) => {
         // ダイアログの中の Enter はそのダイアログの確定に使うので、送信には回さない。
         // 「ダイアログが開いているか」の state で判定してはいけない。ダイアログ側の
         // ハンドラが閉じる更新を出すと、同じイベントがここに届く前に再描画が挟まり、
         // 閉じた後のハンドラが呼ばれて送信してしまうため。発生元の要素で見る。
         if ((e.target as HTMLElement | null)?.closest(".overlay")) return;
-        // 検索欄が出ているときの Cmd/Ctrl+F は、そこへ移す。ブラウザのページ内検索は
-        // サイドパネルの中身を探せないので、同じキーで本文を探せるほうが役に立つ。
-        if (isFindShortcut(e) && findRef.current) {
-          e.preventDefault();
-          findRef.current.focus();
-          findRef.current.select();
-          return;
-        }
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !sending) {
           e.preventDefault();
           send();
@@ -1097,6 +1123,8 @@ const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(naviga
  * @returns 検索のキー操作なら true
  */
 function isFindShortcut(e: KeyboardEvent): boolean {
+  // 自動入力などが出すキーイベントには key が無いことがある。document 全体で拾うので確かめる。
+  if (typeof e.key !== "string") return false;
   if (e.key.toLowerCase() !== "f" || e.shiftKey || e.altKey) return false;
   return IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
